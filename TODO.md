@@ -20,3 +20,24 @@ Mica for Windows 收录改善 Windows 日常使用体验的实用功能。待办
   先在实机上确认[索尼双设备连接设置](https://helpguide.sony.net/mdr/wh1000xm4/v1/zh-cn/contents/TP0002936018.html)，分别测试手机先连、电脑先连和两个位置均已占用的情况。第三台设备接入可能挤掉已有连接，需验证 Windows 能否识别这类情况，以及如何避免多台电脑反复争抢耳机。
 
   优先验证 Windows 原生的 [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect)。驱动接受请求后，再检查耳机音频输出是否可用。重试间隔和手动断开后的暂停时长根据实测确定。
+
+## 显示与亮度
+
+- [ ] **在系统托盘分别管理内置屏和外接屏的亮度与色温**
+
+  笔记本和便携屏并排使用时，希望点一次托盘图标就能调节任意一块屏幕，省去操作显示器拨轮的麻烦。日常面板沿用 Windows 11 快速设置的布局和视觉风格，每块屏幕各有名称、亮度滑块和数值。展开单屏设置后再提供色温、RGB、伽马和方案管理。
+
+  **验收场景**
+
+  - [ ] 首轮用 ThinkPad E16 的 16 英寸内屏做右侧主屏，左侧接 18 英寸便携屏（HDMI 传输画面，USB-C 供电）。两屏均为 2560×1600。点击“识别显示器”时，屏上编号与面板一一对应，可将设备命名为“右侧笔记本”和“左侧便携屏”。
+  - [ ] 默认独立调节。拖动内屏亮度时，Windows 亮度同步更新。拖动外屏亮度时，显示器背光实际变化，重新读取的值与设置一致。调任一屏时，另一屏保持原样。仅在用户主动开启联动后同时调整。
+  - [ ] 每块屏幕可单独调冷暖、微调 RGB 和伽马，支持预览、单屏还原和保存双屏方案。拔插、睡眠唤醒或切换主屏后，设置仍对应原设备。关闭软件调色时恢复此前的颜色设置。
+  - [ ] 在 200%、225% 及两屏混合缩放下，面板在两块屏上都能完整显示，文字、滑块和按钮清晰可用。日常调亮度只需打开托盘面板并拖动一次滑块。
+
+  **实现建议**
+
+  内屏优先使用 Windows 原生背光接口，外屏通过 DDC/CI 读取和调整硬件亮度。按屏幕实际能力显示控件。硬件亮度不可用时提供明确标注的“软件调暗”，保留原有背光设置。
+
+  参考 [LumiShift](https://github.com/SummerRay160/LumiShift) 的多屏方案、冷暖滑块和进阶调色。实测两屏都被标成内置屏，硬件亮度只显示一行，单调副屏时两屏一起变化。核对其[设备识别逻辑](https://github.com/SummerRay160/LumiShift/blob/v1.6.5/LumiShift/Infrastructure/MonitorManager.cs)，保存设置时保留足以区分设备的标识，应用前核对当前显示输出。
+
+  参考 [GammaPanel X](https://github.com/NiseMonox/GammaPanelX) 的[分屏调色和 DDC/CI 控制](https://github.com/NiseMonox/GammaPanelX/blob/v1.0.0/src/MonitorService.cs)。实测该便携屏通过 HDMI 可读写亮度，内屏亮度由 Windows 管理。原工具在高缩放下出现文字重叠和按钮截断，Mica 应采用自适应布局，并在系统默认兼容性设置下验收。
