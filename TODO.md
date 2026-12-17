@@ -42,14 +42,18 @@ Mica for Windows 收录改善 Windows 日常使用体验的实用功能。待办
   | 蓝色亮度 / 对比度 | -18 / -18 | 0 / 0 |
   | 伽马 | 1.00 | 1.00 |
 
-  **双屏亮度控制实测与整合计划**
+  **独立控制双屏**
 
-  | 屏幕 | 当前可用工具 | 实测情况 |
+  - [ ] Mica 直接控制内屏背光、外屏 DDC/CI 和各屏调色。用两款参考工具均未安装的环境验收，覆盖独立调光、保存方案、重启恢复及缩放后恢复调色。
+
+  **既有实测记录（仅供开发对照）**
+
+  | 屏幕 | 实测所用工具 | 实测情况 |
   | --- | --- | --- |
   | 左侧 18 英寸便携屏 | GammaPanel X | 通过 HDMI 使用 DDC/CI 读写硬件亮度。 |
   | 右侧 ThinkPad E16 内屏 | LumiShift | 可以调节内屏亮度。此前尝试单独调节外屏时，两屏曾一起变化。 |
 
-  - [ ] 评估在 Mica 的同一托盘面板中整合两种亮度控制方式。参考 GammaPanel X 控制左侧外屏的方式，核对 LumiShift 控制右侧内屏时使用的 Windows 接口。先验证两条路径能分别控制目标屏幕，再测试两者同时启用时是否互相干扰。以两款原工具均退出时仍能独立调节两屏为验收目标。
+  GammaPanel X 与 LumiShift 只作实现参考。Mica 无需检测、调用或配置这两款软件，应用内也不提供下载入口。
 
   **调色锁定与自动恢复**
 
@@ -60,7 +64,7 @@ Mica for Windows 收录改善 Windows 日常使用体验的实用功能。待办
   - [ ] 首轮用 ThinkPad E16 的 16 英寸内屏做右侧主屏，左侧接 18 英寸便携屏（HDMI 传输画面，USB-C 供电）。两屏均为 2560×1600。点击“识别显示器”时，屏上编号与面板一一对应，可将设备命名为“右侧笔记本”和“左侧便携屏”。
   - [ ] 默认独立调节。拖动内屏亮度时，Windows 亮度同步更新。拖动外屏亮度时，显示器背光实际变化，重新读取的值与设置一致。调任一屏时，另一屏保持原样。仅在用户主动开启联动后同时调整。
   - [ ] 每块屏幕可单独调冷暖、微调 RGB 和伽马，支持预览、单屏还原和保存双屏方案。拔插、睡眠唤醒或切换主屏后，设置仍对应原设备。关闭软件调色时恢复此前的颜色设置。
-  - [ ] 启用“锁定调色”后，应用「图书馆日常」并模拟单屏调色被重置。Mica 应识别受影响的屏幕，尝试自动恢复其 RGB 和伽马，无需重新打开 GammaPanel X。另一屏、硬件亮度和 Windows 缩放保持原样。
+  - [ ] 启用“锁定调色”后，应用「图书馆日常」并模拟单屏调色被重置。Mica 应识别受影响的屏幕，尝试自动恢复其 RGB 和伽马，并回读确认。另一屏、硬件亮度和 Windows 缩放保持原样。
   - [ ] 复测缩放变更。保持左屏 225%，先让右屏以 225% 显示，启用调色锁定，再把右屏改为 250%。显示设置生效后检查两屏的 RGB 和伽马，若有重置，Mica 应自动恢复受影响屏幕的调色，保留用户刚设定的缩放和两屏硬件亮度。
   - [ ] 验证登录自启动、睡眠唤醒和重新接入外屏后的恢复效果。关闭锁定后停止自动恢复，允许手动修改颜色。
   - [ ] 在 200%、225%、250% 及左屏 225% 与右屏 250% 的混合缩放下，面板在两块屏上都能完整显示，文字、滑块和按钮清晰可用。日常调亮度只需打开托盘面板并拖动一次滑块。
@@ -69,17 +73,13 @@ Mica for Windows 收录改善 Windows 日常使用体验的实用功能。待办
 
   内屏优先使用 Windows 原生背光接口，外屏通过 DDC/CI 读取和调整硬件亮度。按屏幕实际能力显示控件。硬件亮度不可用时提供明确标注的“软件调暗”，保留原有背光设置。
 
-  参考 [LumiShift](https://github.com/SummerRay160/LumiShift) 的多屏方案、冷暖滑块和进阶调色。此前两屏都被标成内置屏，硬件亮度只显示一行。核对其[设备识别逻辑](https://github.com/SummerRay160/LumiShift/blob/v1.6.5/LumiShift/Infrastructure/MonitorManager.cs)，保存设置时保留足以区分设备的标识，应用前核对当前显示输出。
+  参考 LumiShift 的多屏方案、冷暖滑块和进阶调色。此前两屏都被标成内置屏，硬件亮度只显示一行。核对其[设备识别逻辑](https://github.com/SummerRay160/LumiShift/blob/v1.6.5/LumiShift/Infrastructure/MonitorManager.cs)，保存设置时保留足以区分设备的标识，应用前核对当前显示输出。
 
-  参考 [GammaPanel X](https://github.com/NiseMonox/GammaPanelX) 的[分屏调色和 DDC/CI 控制](https://github.com/NiseMonox/GammaPanelX/blob/v1.0.0/src/MonitorService.cs)。实测该便携屏通过 HDMI 可读写亮度，内屏亮度由 Windows 管理。原工具在高缩放下出现文字重叠和按钮截断，Mica 应采用自适应布局，并在系统默认兼容性设置下验收。
+  参考 GammaPanel X 的[分屏调色和 DDC/CI 控制](https://github.com/NiseMonox/GammaPanelX/blob/v1.0.0/src/MonitorService.cs)。实测该便携屏通过 HDMI 可读写亮度，内屏亮度由 Windows 管理。原工具在高缩放下出现文字重叠和按钮截断，Mica 应采用自适应布局，并在系统默认兼容性设置下验收。
 
 ## 局域网互传（2026-12-17）
 
-- [ ] **从资源管理器右键发送到自己的设备，在托盘后台接收。** 与 [Mica for macOS](https://github.com/YuukiAS/Mica-for-macOS/blob/main/ROADMAP.md) 共用互传方案，支持选择目标、查看进度、取消和打开接收目录。用户关闭功能后停止发现和接收。
+- [ ] **从资源管理器右键发送到自己的设备，在托盘后台接收。** 与 [Mica for macOS](https://github.com/YuukiAS/Mica-for-macOS/blob/main/ROADMAP.md) 共用互传方案，支持选择目标、查看进度、取消和打开接收目录。两端仅安装 Mica 即可完成基础互传。用户关闭功能后停止发现和接收。
 - [ ] **手机从系统分享菜单直接发。** 评估 Mica for Android 和 Mica for iOS（含 iPadOS）轻量客户端。首次授权、配对后，从相册、文件管理器或浏览器选中内容，点系统分享 → Mica → 目标设备即可发送并返回原应用。无需先打开主应用或重新选文件。Android 评估常用设备快捷分享，iOS 用分享扩展选设备。分别验证连续发送和大文件切后台，单独记录手机后台接收限制。
 - [ ] **默认仅在局域网私密直传。** 无需云端账号或中转。先核验配对设备身份再交换文件名、预览和正文，全程加密。自动接收仅限用户明确允许的设备。支持撤销信任，默认不记录敏感文件名或内容。
-- [ ] **验证互通和文件完整性。** 优先评估 [LocalSend 协议](https://github.com/localsend/protocol)，另评估 [NekoDrop](https://github.com/zheznanohana/nekodrop) 连接原生 AirDrop、Quick Share 的网卡和机型要求。兼容模式单独说明隐私差异，避免静默降级。断开外网、保留局域网，测试 Windows 与 Mac、Android、iPhone/iPad 双向收发，覆盖文本、链接、多选原图、视频、任意扩展名文件及桌面文件夹。核对文件名、数量和校验值，测试中断重试、同名设备和未配对设备。
-
-## 配套软件（2026-12-17）
-
-- [ ] 为 [GammaPanel X](https://github.com/NiseMonox/GammaPanelX/releases) 和 [LumiShift](https://github.com/SummerRay160/LumiShift/releases) 提供用途说明和官方下载入口。检测到已安装版本或用户指定的便携程序后，提供对应工具的显示设置入口，按实际版本评估可支持的配置项。Mica 自带的分屏控制保持独立可用。
+- [ ] **验证互通和文件完整性。** 优先评估 [LocalSend 协议](https://github.com/localsend/protocol)，另评估 [NekoDrop](https://github.com/zheznanohana/nekodrop) 连接原生 AirDrop、Quick Share 的网卡和机型要求。两者仅作协议及互通研究，基础收发独立于第三方客户端。兼容模式单独说明隐私差异，避免静默降级。断开外网、保留局域网，测试 Windows 与 Mac、Android、iPhone/iPad 双向收发，覆盖文本、链接、多选原图、视频、任意扩展名文件及桌面文件夹。核对文件名、数量和校验值，测试中断重试、同名设备和未配对设备。
