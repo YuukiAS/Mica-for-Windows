@@ -1,0 +1,32 @@
+{
+  "范围": {
+    "deviated": false,
+    "detail": "",
+    "auth_ref": ""
+  },
+  "语义": {
+    "deviated": false,
+    "detail": "",
+    "auth_ref": ""
+  },
+  "保真度": {
+    "deviated": false,
+    "detail": "",
+    "auth_ref": ""
+  },
+  "交付内容": {
+    "deviated": true,
+    "detail": "缺冻结正文，仅落盘给统筹的内部调研证据表，公开正文未完成。",
+    "auth_ref": "本轮插件规则「作者权」与「给统筹的报告」"
+  },
+  "验收标准": {
+    "deviated": false,
+    "detail": "",
+    "auth_ref": ""
+  },
+  "出错处理": {
+    "deviated": true,
+    "detail": "GitHub REST API 限流，screen-dimmer-win 最近提交改读同仓默认分支 Atom 记录。",
+    "auth_ref": "本轮全局协作规范「用最短可靠路径完成」"
+  }
+}
