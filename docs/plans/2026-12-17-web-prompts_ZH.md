@@ -39,3 +39,15 @@
 ## P3 · 托盘浮层的设计参照
 
 请找 8–12 个设计得好的 Windows 11 托盘浮层或快速设置面板作为视觉参照（系统自带的音量/网络/快速设置浮层、知名第三方工具、Dribbble/Figma Community 上的概念稿均可）。每个给：截图或页面链接、用了哪些控件、布局要点（宽度、分组、间距、滑块样式）、值得学和不该学的地方。最后总结一份适合"亮度 + 调色 + 耳机"三块功能的浮层布局建议，给 2–3 种排法。中文回答。
+
+---
+
+## P4 · macOS 菜单栏版的轮子
+
+我在做一个 macOS 菜单栏小工具（Swift 原生，MenuBarExtra + Settings）：外接显示器亮度（DDC/CI，Apple Silicon 与 Intel）、逐屏 gamma/色温、蓝牙耳机一键回连和切换默认输出设备。请找可复用或参考的开源项目和库，例如 MonitorControl、Lunar、Ice 等，并找更多：
+- Apple Silicon 上 DDC/CI 的实现途径和已知坑（内置 HDMI 口、DisplayLink 等）；
+- 逐屏 gamma / 色温（CGSetDisplayTransferByTable 等）与 Night Shift、HDR 的冲突；
+- 蓝牙音频重连、切换默认输出设备（CoreAudio、IOBluetooth）；
+- 菜单栏弹出面板的 SwiftUI 实现参考。
+
+输出一张表：名称 / 链接 / 许可证（链接到 LICENSE 原文）/ 最近一次提交时间 / 能复用的部分 / 风险。GPL、AGPL 或闭源的单独标出，注明"只能参考交互"。中文回答，每条附链接，查不到的写"未查到"。
