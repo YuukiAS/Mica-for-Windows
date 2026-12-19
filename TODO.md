@@ -2,6 +2,12 @@
 
 Mica for Windows 收录改善 Windows 日常使用体验的实用功能。待办按使用场景分组，各项功能可独立启用和关闭。
 
+## 平台分工
+
+Mica for Windows 负责 Windows 桌面应用增强和系统集成。[Mica for macOS](https://github.com/YuukiAS/Mica-for-macOS) 负责 Mac 上的对应工作。[Mica for Web](https://github.com/YuukiAS/Mica-for-Web) 只负责浏览器中的网页交互和扩展输出。使用网页技术构建的独立客户端仍归所在桌面平台。
+
+跨端操作按实际改动的位置分工。网页复制到桌面应用时，Web 负责网页提取和复制格式，Windows 负责本机剪贴板处理和客户端交互。各端可共用脱敏样例，分别验收。新增功能经用户确认后再列入本平台待办。
+
 ## 蓝牙与音频
 
 - [ ] **自动回连已配对的蓝牙耳机**（首个验证机型为 Sony WH-1000XM4）
