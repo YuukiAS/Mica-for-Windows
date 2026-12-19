@@ -83,9 +83,15 @@ Mica for Windows 负责 Windows 桌面应用增强和系统集成。[Mica for ma
 
   参考 GammaPanel X 的[分屏调色和 DDC/CI 控制](https://github.com/NiseMonox/GammaPanelX/blob/v1.0.0/src/MonitorService.cs)。实测该便携屏通过 HDMI 可读写亮度，内屏亮度由 Windows 管理。原工具在高缩放下出现文字重叠和按钮截断，Mica 应采用自适应布局，并在系统默认兼容性设置下验收。
 
+## Gemini Windows 客户端对话导出
+
+- [ ] 用户主动选择导出时，把当前会话从第一轮到最后一轮保存为本地文件，首选 Markdown（`.md`）。按原顺序区分用户提问与 Gemini 回答，保留代码、公式源码、表格、列表、链接和引用。附件内容无法读取时标明缺失，避免伪造链接。导出独立于单条复制，默认关闭，按需要引导授权。
+- [ ] 先在 Windows 客户端验证能否读取双方消息、区分当前会话并取齐滚动区域以外的历史。验证长对话、重复文本、切换会话、重新生成和回答尚未完成的情况。只导出当前选定分支，遇到缺轮或范围无法核实时明确提示，部分导出需用户选择。网页回退与客户端完整导出分开记录。
+- [ ] 与 [Mica for Web](https://github.com/YuukiAS/Mica-for-Web/blob/main/TODO.md) 使用同一组合成对话，重新打开文件核对首尾、轮数、角色、顺序和格式。只写入用户选择的本地文件，不创建公开分享链接，不上传仓库，不在日志中保留正文。
+
 ## 局域网互传（2026-12-17）
 
 - [ ] **从资源管理器右键发送到自己的设备，在托盘后台接收。** 与 [Mica for macOS](https://github.com/YuukiAS/Mica-for-macOS/blob/main/ROADMAP.md) 共用互传方案，支持选择目标、查看进度、取消和打开接收目录。两端仅安装 Mica 即可完成基础互传。用户关闭功能后停止发现和接收。
 - [ ] **手机从系统分享菜单直接发。** 评估 Mica for Android 和 Mica for iOS（含 iPadOS）轻量客户端。首次授权、配对后，从相册、文件管理器或浏览器选中内容，点系统分享 → Mica → 目标设备即可发送并返回原应用。无需先打开主应用或重新选文件。Android 评估常用设备快捷分享，iOS 用分享扩展选设备。分别验证连续发送和大文件切后台，单独记录手机后台接收限制。
 - [ ] **默认仅在局域网私密直传。** 无需云端账号或中转。先核验配对设备身份再交换文件名、预览和正文，全程加密。自动接收仅限用户明确允许的设备。支持撤销信任，默认不记录敏感文件名或内容。
-- [ ] **验证互通和文件完整性。** 优先评估 [LocalSend 协议](https://github.com/localsend/protocol)，另评估 [NekoDrop](https://github.com/zheznanohana/nekodrop) 连接原生 AirDrop、Quick Share 的网卡和机型要求。两者仅作协议及互通研究，基础收发独立于第三方客户端。兼容模式单独说明隐私差异，避免静默降级。断开外网、保留局域网，测试 Windows 与 Mac、Android、iPhone/iPad 双向收发，覆盖文本、链接、多选原图、视频、任意扩展名文件及桌面文件夹。核对文件名、数量和校验值，测试中断重试、同名设备和未配对设备。
+- [ ] **验证互通和文件完整性。** 局域网文件互传以兼容 LocalSend 为目标，基础收发独立于第三方客户端。按 [LocalSend 协议](https://github.com/localsend/protocol) 与官方客户端双向实测，单列支持的版本、文件类型与限制。用户主动发送所选内容，跨设备剪贴板不在范围内。[NekoDrop](https://github.com/zheznanohana/nekodrop) 仅用于评估原生 AirDrop、Quick Share 的网卡和机型要求。兼容模式单独说明隐私差异，避免静默降级。断开外网、保留局域网，测试 Windows 与 Mac、Android、iPhone/iPad 双向收发，覆盖文本、链接、多选原图、视频、任意扩展名文件及桌面文件夹。核对文件名、数量和校验值，测试中断重试、同名设备和未配对设备。
