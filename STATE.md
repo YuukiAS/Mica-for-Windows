@@ -2,7 +2,7 @@
 
 ### 2026-12-28 · 耳机回连模拟
 
-[任务](tasks/2026-12-28-workstation-headset-reconnect.md) · [复现与截图](prototypes/headset/README.md) · `work/workstation-headset-reconnect` · PR 待回填。基线 `origin/main` 的 `b160b72`。本次独立于 [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3)，两者均从没有 STATE 的基线开始，统筹合入时保留本机两条交接。
+[任务](tasks/2026-12-28-workstation-headset-reconnect.md) · [复现与截图](prototypes/headset/README.md) · `work/workstation-headset-reconnect` · [PR #4](https://github.com/YuukiAS/Mica-for-Windows/pull/4) 待复审。基线 `origin/main` 的 `b160b72`。本次独立于 [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3)，两者均从没有 STATE 的基线开始，统筹合入时保留本机两条交接。
 
 - 只模拟已选配对耳机。可用位置不明或双槽占用时不请求，手动断开与意外掉线分开处理，切换同型号设备后保留各自的状态。受理、已连接及声音就绪分开显示。模拟的单次请求不调用真实驱动。
 - Windows 11 x64，.NET SDK 10.0.405。Release 完整构建 0 警告、0 错误。UNIT 通过 12 组策略测试，含 540 种初始组合。REAL_NATIVE 以隐藏窗口驱动 WPF EXE，通过 24 个界面状态检查，复核两张控件截图。

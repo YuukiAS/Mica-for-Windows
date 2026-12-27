@@ -9,4 +9,4 @@
 
 ## 交接
 
-PR 待回填。Release 完整构建零警告零错误，UNIT 覆盖 12 组策略测试，REAL_NATIVE 24 个原生 WPF 状态通过。[使用说明及截图](../prototypes/headset/README.md) 可复现。未接真实驱动，SIMULATED_HOST 与 REAL_GATE 的边界见 [STATE](../STATE.md)。
+[PR #4](https://github.com/YuukiAS/Mica-for-Windows/pull/4) 待复审。Release 完整构建零警告零错误，UNIT 覆盖 12 组策略测试，REAL_NATIVE 24 个原生 WPF 状态通过。[使用说明及截图](../prototypes/headset/README.md) 可复现。未接真实驱动，SIMULATED_HOST 与 REAL_GATE 的边界见 [STATE](../STATE.md)。
