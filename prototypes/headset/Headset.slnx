@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Policy/Mica.Headset.Policy.csproj" />
+  <Project Path="Tests/Mica.Headset.Tests.csproj" />
+  <Project Path="Simulator/Mica.Headset.Simulator.csproj" />
+</Solution>
