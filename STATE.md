@@ -2,7 +2,7 @@
 
 ### 2026-12-28 · W1 双屏亮度浮层
 
-- [任务](tasks/2026-12-28-workstation-brightness-flyouts.md) · `work/workstation-brightness-flyouts` · 基线 `b160b72` · PR 待回填。按 [W1 选型](https://github.com/YuukiAS/Mica-for-Windows/pull/2) 做对比，未定最终框架。
+- [任务](tasks/2026-12-28-workstation-brightness-flyouts.md) · `work/workstation-brightness-flyouts` · 基线 `b160b72` · [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3) 待复审。按 [W1 选型](https://github.com/YuukiAS/Mica-for-Windows/pull/2) 做对比，未定最终框架。
 - [构建、运行及纯样例画面](prototypes/brightness/README.md)。Windows 11 Pro 26100 x64，独立 .NET SDK 10.0.405。WPF-UI 4.3.0 + H.NotifyIcon.Wpf 2.4.1 与 Windows App SDK 2.0.1 + WinUIEx 2.10.0。共同使用 CsWin32 0.3.382。
 - REAL_NATIVE。两套 Release EXE 在同一台工作站各自运行。隐藏窗口检查原生控件的 11 个状态，包括收起请求、联动、复原及复原后独立调节。两套布局都通过截断检查，复核了原生控件渲染的图片。未打开通知区域入口。
 - FIXTURE。初值 58% / 32%，按「图书馆日常」构造。仅内存模拟，无硬件读写。UNIT。每个进程核对同一组 18 个定位用例，覆盖 200%、225%、250%、负坐标、小工作区和上下边缘。

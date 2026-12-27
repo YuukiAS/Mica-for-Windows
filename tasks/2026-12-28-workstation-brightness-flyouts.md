@@ -8,5 +8,5 @@
 
 ## 交接
 
-- PR 待回填。两套入口及复现命令见 [操作说明](../prototypes/brightness/README.md)。未合并、未发布、未决定最终框架。
+- [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3) 待复审。两套入口及复现命令见 [操作说明](../prototypes/brightness/README.md)。未合并、未发布、未决定最终框架。
 - Windows 11 上 Release 均编译成功。REAL_NATIVE 各验证 11 个原生控件状态与完整布局，FIXTURE 只使用模拟亮度值，UNIT 验证 18 个工作区定位用例。托盘、焦点和混合缩放仍为 REAL_GATE，详见 [STATE](../STATE.md) 的用户统一处理。
