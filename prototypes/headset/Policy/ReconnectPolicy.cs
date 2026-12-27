@@ -78,33 +78,38 @@ public sealed class ReconnectPolicy
                 pending = null;
         }
 
+        // A confirmed reconnection ends this device's pause even if automation was disabled.
+        // A simultaneous manual disconnect wins over a stale connected snapshot.
+        if (input.Device is { Paired: true, Link: Link.Connected or Link.AudioReady } linked &&
+            !string.IsNullOrWhiteSpace(input.SelectedId) && input.SelectedId == linked.Id &&
+            manualDisconnectId != linked.Id)
+        {
+            pending = null;
+            History connected = For(linked.Id);
+            connected.PauseUntil = connected.RetryAt = default;
+            connected.Failures = 0;
+            if (!input.Enabled)
+                return new(Status.Disabled);
+            return new(linked.Link == Link.AudioReady ? Status.AudioReady : Status.Connected);
+        }
+
         if (!input.Enabled)
             return new(Status.Disabled);
         if (string.IsNullOrWhiteSpace(input.SelectedId))
             return new(Status.NoSelection);
-        if (input.Device is not { } device || input.SelectedId != device.Id)
-            return new(Status.AwaitingDevice);
-        if (!device.Paired)
+        if (input.Device is { Paired: false } unpaired && input.SelectedId == unpaired.Id)
         {
             CancelPending();
             return new(Status.Unpaired);
         }
 
-        History h = For(device.Id);
-        if (device.Link is Link.AudioReady or Link.Connected)
-        {
-            pending = null;
-            h.Failures = 0;
-            h.RetryAt = default;
-            return new(device.Link == Link.AudioReady ? Status.AudioReady : Status.Connected);
-        }
-        if (now < h.PauseUntil)
-            return new(Status.ManuallyPaused, h.PauseUntil - now);
-
+        // Replies carry their own attempt and device identity. Device observations can arrive
+        // independently. Consume a matching reply or deadline even without a fresh snapshot.
+        History h = For(input.SelectedId);
         if (pending is not null)
         {
             if (now >= deadline)
-                Fail(now, h);
+                Fail(deadline, h);
             else if (!accepted && reply?.Attempt == pending)
             {
                 if (reply.Accepted)
@@ -117,6 +122,10 @@ public sealed class ReconnectPolicy
             }
         }
 
+        if (input.Device is not { } device || input.SelectedId != device.Id)
+            return new(Status.AwaitingDevice);
+        if (now < h.PauseUntil)
+            return new(Status.ManuallyPaused, h.PauseUntil - now);
         if (input.Session != Session.Active)
             return new(Status.SessionPaused);
         if (pending is not null)
@@ -148,10 +157,10 @@ public sealed class ReconnectPolicy
         pending = null;
     }
 
-    private void Fail(TimeSpan now, History h)
+    private void Fail(TimeSpan failedAt, History h)
     {
         pending = null;
-        h.RetryAt = now + timing.Backoff[h.Failures];
+        h.RetryAt = failedAt + timing.Backoff[h.Failures];
         h.Failures = Math.Min(h.Failures + 1, timing.Backoff.Count - 1);
     }
 }

@@ -24,7 +24,7 @@ public partial class SimulatorWindow
 
         void Expect(string title, int count)
         {
-            if (IsVisible || StateLabel.Text != title || RequestCount.Text != $"共发出 {count} 次请求")
+            if (IsVisible || StateLabel.Text != title || RequestCount.Text != $"当前耳机 · {count} 次请求")
                 throw new InvalidOperationException($"Expected hidden {title} ({count}), got {StateLabel.Text}, {RequestCount.Text}.");
             checkedStates++;
         }
@@ -90,19 +90,19 @@ public partial class SimulatorWindow
         EnabledSwitch.IsChecked = true;
         Expect("手动断开 · 暂停 14:30", 1);
         Target.SelectedIndex = 2;
-        Expect("等待驱动回应 · 00:10", 2);
+        Expect("等待驱动回应 · 00:10", 1);
         await Press(Reject);
-        Expect("等待重试 · 00:10", 2);
+        Expect("等待重试 · 00:10", 1);
         await Press(TenSeconds);
-        Expect("等待驱动回应 · 00:10", 3);
+        Expect("等待驱动回应 · 00:10", 2);
         Target.SelectedIndex = 1;
-        Expect("手动断开 · 暂停 14:20", 3);
+        Expect("手动断开 · 暂停 14:20", 1);
 
         await Press(FifteenMinutes);
-        Expect("等待驱动回应 · 00:10", 4);
+        Expect("等待驱动回应 · 00:10", 2);
         await Press(Connect);
         await Press(LoseConnection);
-        Expect("等待驱动回应 · 00:10", 5);
+        Expect("等待驱动回应 · 00:10", 3);
         await Press(Restart);
         Expect("自动回连已关闭", 0);
         if (Clock.Text != "00:00:00" || EnabledSwitch.IsChecked != false || Target.SelectedIndex != 0)
@@ -122,9 +122,27 @@ public partial class SimulatorWindow
             throw new InvalidOperationException("The second headset inherited the first one's slot state.");
         Capacity.SelectedIndex = 1;
         Target.SelectedIndex = 1;
-        Expect("声音输出已就绪", 1);
+        Expect("声音输出已就绪", 0);
         if (Capacity.SelectedIndex != 3 || Capacity.IsEnabled)
             throw new InvalidOperationException("Changing target lost the first headset's connection state.");
+        // Manual reconnect explicitly ends the previous pause. A new accidental drop may retry.
+        await Press(Disconnect);
+        Expect("手动断开 · 暂停 15:00", 0);
+        await Press(Connect);
+        Expect("电脑已连接", 0);
+        await Press(LoseConnection);
+        Expect("等待驱动回应 · 00:10", 1);
+
+        // Sleep before the driver timeout and resume after both timeout and backoff.
+        Computer.SelectedIndex = 4;
+        Expect("已暂停自动回连", 1);
+        await Press(FifteenMinutes);
+        Expect("已暂停自动回连", 1);
+        Computer.SelectedIndex = 0;
+        Expect("等待驱动回应 · 00:10", 2);
+        await Press(Restart);
+        Target.SelectedIndex = 1;
+        Expect("自动回连已关闭", 0);
         return checkedStates;
     }
 }

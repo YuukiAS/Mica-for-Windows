@@ -7,6 +7,7 @@ public partial class SimulatorWindow : Window
     private ReconnectPolicy policy = new(Timing.Sample);
     private readonly Dictionary<string, Link> links = new();
     private readonly Dictionary<string, int> capacityByDevice = new();
+    private readonly Dictionary<string, long> requestCounts = new();
     private Attempt? lastRequest;
     private TimeSpan now;
     private bool resetting;
@@ -76,6 +77,7 @@ public partial class SimulatorWindow : Window
             now = TimeSpan.Zero;
             links.Clear();
             capacityByDevice.Clear();
+            requestCounts.Clear();
             lastRequest = null;
             policy = new(Timing.Sample);
         }
@@ -93,10 +95,14 @@ public partial class SimulatorWindow : Window
         var input = new Observation(EnabledSwitch.IsChecked == true, id, Sessions[Computer.SelectedIndex], device);
         Decision result = policy.Step(now, input, reply, manualDisconnectId);
         if (result.Send is { } send)
+        {
             lastRequest = send;
+            requestCounts[send.DeviceId] = requestCounts.GetValueOrDefault(send.DeviceId) + 1;
+        }
 
         (StateLabel.Text, Explanation.Text) = Describe(result);
-        RequestCount.Text = $"共发出 {lastRequest?.Sequence ?? 0} 次请求";
+        long count = id is null ? 0 : requestCounts.GetValueOrDefault(id);
+        RequestCount.Text = $"当前耳机 · {count} 次请求";
         Clock.Text = $"{(int)now.TotalHours:D2}:{now.Minutes:D2}:{now.Seconds:D2}";
 
         Accept.IsEnabled = Reject.IsEnabled = result.Status == Status.RequestPending;

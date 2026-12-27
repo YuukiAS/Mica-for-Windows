@@ -2,10 +2,10 @@
 
 ### 2026-12-28 · 耳机回连模拟
 
-[任务](tasks/2026-12-28-workstation-headset-reconnect.md) · [复现与截图](prototypes/headset/README.md) · `work/workstation-headset-reconnect` · [PR #4](https://github.com/YuukiAS/Mica-for-Windows/pull/4) 待复审。基线 `origin/main` 的 `b160b72`。本次独立于 [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3)，两者均从没有 STATE 的基线开始，统筹合入时保留本机两条交接。
+[任务](tasks/2026-12-28-workstation-headset-reconnect.md) · [复现与截图](prototypes/headset/README.md) · `work/workstation-headset-reconnect` · [PR #4](https://github.com/YuukiAS/Mica-for-Windows/pull/4) 已处理首轮反馈，待复核。基线 `origin/main` 的 `b160b72`。本次独立于 [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3)，两者均从没有 STATE 的基线开始，统筹合入时保留本机两条交接。
 
 - 只模拟已选配对耳机。可用位置不明或双槽占用时不请求，手动断开与意外掉线分开处理，切换同型号设备后保留各自的状态。受理、已连接及声音就绪分开显示。模拟的单次请求不调用真实驱动。
-- Windows 11 x64，.NET SDK 10.0.405。Release 完整构建 0 警告、0 错误。UNIT 通过 12 组策略测试，含 540 种初始组合。REAL_NATIVE 以隐藏窗口驱动 WPF EXE，通过 24 个界面状态检查，复核两张控件截图。
+- Windows 11 x64，.NET SDK 10.0.405。Release 完整构建 0 警告、0 错误。UNIT 通过 16 组策略测试，含 540 种初始组合。REAL_NATIVE 以隐藏窗口驱动 WPF EXE，通过 31 个界面状态检查，复核两张控件截图。
 - SIMULATED_HOST。耳机、手机、驱动、电脑会话及时间使用内存样例。未枚举或控制蓝牙、音频、会话及电源。下一步由 Claude 只读复审，真实设备部分按下节补验。
 
 ### 用户统一处理
@@ -28,3 +28,10 @@
 ### DA 观察
 
 切换同型号设备曾沿用另一副耳机的连接位。已按模拟设备标识隔离并新增两个原生状态检查，回到原设备时仍显示其连接位及声音状态。归属本项目。
+
+### 2026-12-28 · PR #4 首轮复审
+
+- 在旧版复现手动重连后掉线仍暂停、长睡眠后额外退避、缺少设备快照时漏接回执。修订后确认连接会结束该耳机的旧暂停，手动断开同拍的旧快照除外。超时从原截止时间计退避，明确拒绝从收到回执计。没有目标快照时可以结算已发请求，不能新发请求。
+- 当前耳机请求数单独统计。验证脚本超时会标明 PID、程序和唯一输出目录，提醒只结束核对过的本次隐藏进程。未主动触发挂起。
+- 复用原构建目录与工作站锁。完整 Release 零警告零错误，16 组策略和 31 个 WPF 状态通过。重绘并审阅两张模拟图。真实耳机与用户在场项不变。
+- 本次整机已用 / 可用 GiB，开工至 04:10，C 245.34 / 705.52 → 245.35 / 705.51（+0.01），D 446.17 / 507.58 → 446.39 / 507.36（+0.22），G 280.61 / 670.25 → 280.62 / 670.24（+0.01）。可用内存 34.01 → 36.36 GiB，两次采样已用峰值约 29.68 GiB。

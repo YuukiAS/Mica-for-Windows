@@ -8,7 +8,7 @@ $exe = Join-Path $Artifacts 'bin\Mica.Headset.Simulator\release\Mica.Headset.Sim
 $dir = (New-Item -ItemType Directory -Path $Output).FullName
 $process = Start-Process -FilePath $exe -ArgumentList "--verify `"$dir`"" -WindowStyle Hidden -PassThru
 if (!$process.WaitForExit(30000)) {
-    throw "Hidden WPF check timed out. Inspect test PID $($process.Id)."
+    throw "Hidden WPF check timed out. Before retrying, check PID $($process.Id) and end only the hidden test process whose command line matches '$exe --verify $dir'."
 }
 $report = Join-Path $dir 'result.txt'
 $result = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw }

@@ -78,7 +78,8 @@ Check("lock during request suppresses new attempts, late wake does not burst", p
 {
     Expect(p.Step(T(0), watch), RequestPending, 10, sony.Id);
     Expect(p.Step(T(15), watch with { Session = Session.Locked }), SessionPaused);
-    Expect(p.Step(T(20), watch), BackingOff, 5);
+    Expect(p.Step(T(19), watch), BackingOff, 1);
+    Expect(p.Step(T(20), watch), RequestPending, 10, sony.Id);
     Expect(p.Step(T(600), watch), RequestPending, 10, sony.Id);
     Expect(p.Step(T(600), watch), RequestPending, 10);
 });
@@ -145,6 +146,58 @@ Check("disable retires request without unpairing, re-enable respects outstanding
     Expect(p.Step(T(10), watch), RequestPending, 10, sony.Id);
     Expect(p.Step(T(11), watch with { Enabled = false }), Disabled);
     Expect(p.Step(T(900), watch with { Enabled = false }), Disabled);
+});
+
+Check("manual reconnect clears pause before an accidental drop", _ =>
+{
+    foreach (var link in new[] { Link.Connected, Link.AudioReady })
+    foreach (var enabled in new[] { true, false })
+    {
+        var p = new ReconnectPolicy(Timing.Sample);
+        var connected = watch with { Device = sony with { Link = link } };
+        // A stale snapshot from the disconnect event must not cancel that new pause.
+        Expect(p.Step(T(0), connected, manualDisconnectId: sony.Id), ManuallyPaused, 900);
+        Expect(p.Step(T(1), watch), ManuallyPaused, 899);
+        Expect(p.Step(T(2), connected with { Enabled = enabled }),
+            !enabled ? Disabled : link == Link.Connected ? Connected : AudioReady);
+        Expect(p.Step(T(3), watch), RequestPending, 10, sony.Id);
+    }
+});
+
+Check("long sleep or lock while in flight counts elapsed backoff exactly once", _ =>
+{
+    foreach (var session in new[] { Session.Locked, Session.Asleep })
+    foreach (var accepted in new[] { true, false })
+    {
+        var p = new ReconnectPolicy(Timing.Sample);
+        var ticket = p.Step(T(0), watch).Send!;
+        if (accepted)
+            Expect(p.Step(T(1), watch, new(ticket, true)), Accepted, 30);
+        Expect(p.Step(T(2), watch with { Session = session }), SessionPaused);
+        Expect(p.Step(T(7200), watch), RequestPending, 10, sony.Id);
+        Expect(p.Step(T(7200), watch), RequestPending, 10);
+    }
+});
+
+Check("matching replies survive missing or unrelated device observations", _ =>
+{
+    foreach (var snapshot in new Device?[] { null, other })
+    foreach (var accepted in new[] { true, false })
+    {
+        var p = new ReconnectPolicy(Timing.Sample);
+        var ticket = p.Step(T(0), watch).Send!;
+        Expect(p.Step(T(1), watch with { Device = snapshot }, new(ticket, accepted)), AwaitingDevice);
+        Expect(p.Step(T(2), watch), accepted ? Accepted : BackingOff, accepted ? 29 : 9);
+    }
+});
+
+Check("expired requests with no device snapshot never authorize sending", p =>
+{
+    var old = p.Step(T(0), watch).Send!;
+    Expect(p.Step(T(16), watch with { Device = null }, new(old, true)), AwaitingDevice);
+    Expect(p.Step(T(17), watch), BackingOff, 3);
+    Expect(p.Step(T(120), watch with { Device = other }), AwaitingDevice);
+    Expect(p.Step(T(121), watch), RequestPending, 10, sony.Id);
 });
 
 Check("monotonic clock required", p =>
