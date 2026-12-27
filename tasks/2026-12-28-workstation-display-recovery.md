@@ -9,4 +9,4 @@
 
 ## 交接
 
-PR 待回填。完整 Release 构建零警告零错误，UNIT 13 组恢复逻辑和 REAL_NATIVE 19 个 WPF 控件状态通过。[原生演练及截图](../prototypes/display-recovery/README.md) 已附，SIMULATED_HOST 范围及 REAL_GATE 见 [STATE](../STATE.md)。
+[PR #5](https://github.com/YuukiAS/Mica-for-Windows/pull/5) 待复审。完整 Release 构建零警告零错误，UNIT 13 组恢复逻辑和 REAL_NATIVE 19 个 WPF 控件状态通过。[原生演练及截图](../prototypes/display-recovery/README.md) 已附，SIMULATED_HOST 范围及 REAL_GATE 见 [STATE](../STATE.md)。

@@ -2,7 +2,7 @@
 
 ### 2026-12-28 · 图书馆双屏调色恢复
 
-[任务](tasks/2026-12-28-workstation-display-recovery.md) · [原生演练、复现与截图](prototypes/display-recovery/README.md) · `work/workstation-display-recovery` · PR 待回填。基线 `origin/main` 的 `b160b72`。本轮只涉及调色样例，与 #3 亮度托盘和 #4 耳机回连独立。三者从无 STATE 的基线开始，整合时保留各自记录。
+[任务](tasks/2026-12-28-workstation-display-recovery.md) · [原生演练、复现与截图](prototypes/display-recovery/README.md) · `work/workstation-display-recovery` · [PR #5](https://github.com/YuukiAS/Mica-for-Windows/pull/5) 待复审。基线 `origin/main` 的 `b160b72`。本轮只涉及调色样例，与 #3 亮度托盘和 #4 耳机回连独立。三者从无 STATE 的基线开始，整合时保留各自记录。
 
 - 按样例设备标识应用「图书馆日常」并回读。显式开启锁定后只修复丢失调色的屏幕。关闭调色或写入异常时恢复此前的实际样例值。原设备离线则保留未完成项，返回后只还原这一块。
 - Windows 11 Pro x64，便携 .NET SDK 10.0.405，WPF-UI 4.3.0。完整 Release 构建 0 警告、0 错误。UNIT 通过 13 组策略测试，包含两个写入时序下的中途拔出和失败回滚。REAL_NATIVE 以同一 EXE 在隐藏窗口通过 19 个控件状态检查，复核单屏恢复、离线等待和回滚三张图。
