@@ -76,18 +76,7 @@
               <TextBlock x:Name="Selection" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Sub}"/>
               <TextBlock x:Name="Review" Style="{StaticResource H}"/>
             </DockPanel>
-            <DockPanel Margin="0,0,0,6">
-              <TextBlock x:Name="EastSize" Style="{StaticResource Sub}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-              <CheckBox x:Name="East" Content="观测记录.md     ·    东侧" IsChecked="True" />
-            </DockPanel>
-            <DockPanel Margin="0,0,0,6">
-              <TextBlock x:Name="WestSize" Style="{StaticResource Sub}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-              <CheckBox x:Name="West" Content="观测记录.md     ·    西侧" IsChecked="True"/>
-            </DockPanel>
-            <DockPanel>
-              <TextBlock x:Name="SeriesSize" Style="{StaticResource Sub}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-              <CheckBox x:Name="Series" Content="光度曲线.csv" IsChecked="True"/>
-            </DockPanel>
+            <StackPanel x:Name="FileRows"/>
             <Border Height="1" Background="#DFE6EF" Margin="0,11"/>
             <DockPanel>
               <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">

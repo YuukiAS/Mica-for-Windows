@@ -38,6 +38,36 @@ internal sealed class Inbox
         // a fresh private folder and expose it with a single same-volume rename.
         var staging = RootFolder.CreateSubdirectory("stage-" + Guid.NewGuid().ToString("N"));
         var names = new List<string>();
+        try { return StageAndMove(staging, names, batch); }
+        catch
+        {
+            // Only remove the private stage's own CreateNew files. Never recurse
+            // into foreign content, links or a published destination.
+            CleanStage(staging, names);
+            throw;
+        }
+    }
+
+    void CleanStage(DirectoryInfo staging, List<string> names)
+    {
+        try
+        {
+            if (staging.Parent?.FullName != Root || !staging.Name.StartsWith("stage-", StringComparison.Ordinal) ||
+                File.GetAttributes(Root).HasFlag(FileAttributes.ReparsePoint) ||
+                File.GetAttributes(staging.FullName).HasFlag(FileAttributes.ReparsePoint)) return;
+            foreach (string name in names)
+            {
+                string path = Path.Combine(staging.FullName, name);
+                if (!File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                    File.Delete(path);
+            }
+            Directory.Delete(staging.FullName, recursive: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    Receipt StageAndMove(DirectoryInfo staging, List<string> names, IReadOnlyCollection<Parcel> batch)
+    {
         foreach (var parcel in batch)
         {
             string leaf = parcel.Metadata.FileName;
@@ -45,12 +75,14 @@ internal sealed class Inbox
             string stem = Path.GetFileNameWithoutExtension(leaf), ext = Path.GetExtension(leaf);
             for (int i = 1; i <= 100; i++)
             {
-                string name = i == 1 ? leaf : $"{stem} ({i}){ext}";
+                string name = i == 1 ? leaf :
+                    stem.Length == 0 ? $"{leaf} ({i})" : $"{stem} ({i}){ext}";
+                if (!SafeLeaf(name)) throw new InvalidDataException("Unsafe numbered file name.");
                 string path = Path.Combine(staging.FullName, name);
                 if (File.Exists(path)) continue;
                 using var file = File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                file.Write(parcel.Data);
                 names.Add(name);
+                file.Write(parcel.Data);
                 break;
             }
         }

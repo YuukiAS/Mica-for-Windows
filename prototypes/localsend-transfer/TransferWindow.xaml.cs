@@ -8,8 +8,9 @@ public partial class TransferWindow : Window
 {
     readonly Inbox inbox = new();
     readonly Receiver receiver;
-    readonly Parcel[] items = Samples.Batch();
-    readonly CheckBox[] boxes;
+    readonly Parcel[] items;
+    readonly Dictionary<string, CheckBox> boxes = new();
+    Offer? shown;
     Sender? sender;
     Receipt? receipt;
     bool closed, stopping, accepting;
@@ -17,23 +18,20 @@ public partial class TransferWindow : Window
     string hint = "开启后选择方向，再发起发送。接收方确认前不传输文件内容。";
     int progress;
 
-    public TransferWindow()
+    public TransferWindow() : this(Samples.Batch(), 65) { }
+
+    internal TransferWindow(Parcel[] fixtures, int delayMs)
     {
         InitializeComponent();
-        boxes = [East, West, Series];
-        receiver = new(inbox, 65);
+        items = fixtures;
+        receiver = new(inbox, delayMs);
         receiver.Changed += Render;
-        EastSize.Text = SizeOf(items[0].Metadata.Size);
-        WestSize.Text = SizeOf(items[1].Metadata.Size);
-        SeriesSize.Text = SizeOf(items[2].Metadata.Size);
-        foreach (var box in boxes)
-        {
-            box.Checked += (_, _) => Render();
-            box.Unchecked += (_, _) => Render();
-        }
+        ShowFiles(items.Select(p => p.Metadata));
         EnabledToggle.Checked += (_, _) => Ready();
         EnabledToggle.Unchecked += async (_, _) =>
         {
+            Contents.Text = "";
+            Contents.Visibility = Visibility.Collapsed;
             if (sender != null) await StopAsync();
             else Render();
         };
@@ -52,7 +50,31 @@ public partial class TransferWindow : Window
         Render();
     }
 
-    static string SizeOf(int n) => n < 1024 ? $"{n} B" : $"{n / 1024.0:0.0} KiB";
+    void ShowFiles(IEnumerable<Item> entries)
+    {
+        FileRows.Children.Clear();
+        boxes.Clear();
+        foreach (Item file in entries)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, boxes.Count == 0 ? 0 : 6, 0, 0) };
+            var size = new TextBlock
+            {
+                Text = SizeOf(file.Size), Style = (Style)FindResource("Sub"), VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(size, Dock.Right);
+            row.Children.Add(size);
+            // Only our fixture knows these friendly disambiguators.
+            string suffix = file.Id switch { "east" => "     ·    东侧", "west" => "     ·    西侧", _ => "" };
+            var box = new CheckBox { Content = file.FileName + suffix, IsChecked = true };
+            box.Checked += (_, _) => Render();
+            box.Unchecked += (_, _) => Render();
+            boxes.Add(file.Id, box);
+            row.Children.Add(box);
+            FileRows.Children.Add(row);
+        }
+    }
+
+    static string SizeOf(long n) => n < 1024 ? $"{n} B" : $"{n / 1024.0:0.0} KiB";
     Peer Source => Direction.SelectedIndex switch { 0 => Samples.Desktop, 1 => Samples.Phone, _ => Samples.Unknown };
     string Destination => Direction.SelectedIndex == 0 ? "我的手机" : "演练电脑";
 
@@ -67,12 +89,13 @@ public partial class TransferWindow : Window
         Render();
     }
 
-    string[] Chosen() => items.Where((_, i) => boxes[i].IsChecked == true).Select(p => p.Metadata.Id).ToArray();
+    string[] Chosen() => boxes.Where(pair => pair.Value.IsChecked == true).Select(pair => pair.Key).ToArray();
 
     async Task BeginAsync()
     {
         if (sender != null || EnabledToggle.IsChecked != true) return;
-        foreach (var box in boxes) box.IsChecked = true;
+        shown = null;
+        ShowFiles(items.Select(p => p.Metadata));
         Ready();
         var job = new Sender(receiver, Source);
         sender = job;
@@ -90,6 +113,7 @@ public partial class TransferWindow : Window
                 0 => ("已取消发送", "本次没有保存文件，可以重新发起发送。"),
                 403 when !Source.Paired => ("已拒绝同名陌生设备", "未通过模拟身份核对，没有接收文件内容。"),
                 403 => ("接收方已拒绝", "仅收到了文件清单，没有传输文件内容。"),
+                408 => ("接收会话超时", "长时间没有传输进度，已放弃本批次。"),
                 400 => ("传输未完成", "内容长度与清单不符，整批未保存。可关闭中断模拟后重试。"),
                 _ => ("无法完成接收", "本次未发布文件。请检查演练目录后重试。")
             };
@@ -117,7 +141,7 @@ public partial class TransferWindow : Window
         if (sender == null || !receiver.Waiting) return;
         string[] files = yes ? Chosen() : [];
         if (yes && files.Length == 0) return;
-        accepting = true;
+        accepting = yes;
         receiver.Decide(files);
     }
 
@@ -137,16 +161,21 @@ public partial class TransferWindow : Window
         bool on = EnabledToggle.IsChecked == true;
         bool running = sender != null;
         bool pending = running && receiver.Waiting && !stopping;
-        bool moving = running && accepting && receiver.Expected > 0 && receiver.Busy;
+        if (receiver.Pending is { } incoming && !ReferenceEquals(incoming, shown))
+        {
+            shown = incoming;
+            ShowFiles(incoming.Files.Values);
+        }
+        bool moving = running && accepting && receiver.Busy && !receiver.Waiting;
         Direction.IsEnabled = Send.IsEnabled = BreakStream.IsEnabled = on && !running;
         Cancel.IsEnabled = running && !stopping && (pending || moving);
         Reject.IsEnabled = pending;
-        foreach (var box in boxes) box.IsEnabled = pending;
+        foreach (var box in boxes.Values) box.IsEnabled = pending;
         Accept.IsEnabled = pending && Chosen().Length != 0;
-        Inspect.IsEnabled = receipt != null && !running;
+        Inspect.IsEnabled = on && receipt != null && !running;
         Pairing.Text = Source.Paired ? "已配对样例 · 每次接收前都要确认" : "同名但未配对 · 不允许接收";
         Review.Text = $"{Destination} · 接收清单";
-        Selection.Text = $"已选 {Chosen().Length} / {items.Length} 项";
+        Selection.Text = $"已选 {Chosen().Length} / {boxes.Count} 项";
         string status = title, detail = hint;
         if (!on) (status, detail) = ("演练已关闭", "不再接收新请求。之前保存的演练文件保持原样。");
         else if (stopping) (status, detail) = ("正在取消", "正在停止传输。");
@@ -154,9 +183,25 @@ public partial class TransferWindow : Window
         else if (moving) (status, detail) = ("正在传输", "全部所选文件收齐后才会保存。取消会放弃整批。");
         TitleText.Text = status;
         Hint.Text = detail;
-        Meter.Value = moving ? 100.0 * receiver.Received / receiver.Expected : progress;
-        Counter.Text = moving ? $"{SizeOf(receiver.Received)} / {SizeOf(receiver.Expected)}" :
+        Meter.Value = !on ? 0 : moving && receiver.Expected > 0 ? 100.0 * receiver.Received / receiver.Expected : progress;
+        Counter.Text = !on ? "" : moving ? $"{SizeOf(receiver.Received)} / {SizeOf(receiver.Expected)}" :
             receipt == null ? "" : "接收完成";
+    }
+
+    internal static string Preview(Stream stream)
+    {
+        // One bounded read, including files with no line break or a huge first line.
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, true, 1024, leaveOpen: true);
+        Span<char> buffer = stackalloc char[257];
+        int count = reader.Read(buffer);
+        ReadOnlySpan<char> text = buffer[..count];
+        int end = text.IndexOfAny('\r', '\n');
+        if (end >= 0) text = text[..end];
+        if (text.Contains('\0') || text.Contains('\uFFFD')) return "二进制内容";
+        bool cut = text.Length > 256;
+        if (cut) text = text[..255];
+        if (!text.IsEmpty && char.IsHighSurrogate(text[^1])) text = text[..^1];
+        return text.ToString().TrimStart('#', ' ') + (cut ? "…" : "");
     }
 
     void InspectFiles()
@@ -172,8 +217,7 @@ public partial class TransferWindow : Window
                 string path = Path.Combine(receipt.Folder, leaf);
                 if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new IOException();
                 using var file = File.OpenRead(path);
-                using var reader = new StreamReader(file);
-                rows.Add($"{leaf}   ·   {reader.ReadLine()?.TrimStart('#', ' ')}   ·   {SizeOf((int)file.Length)}");
+                rows.Add($"{leaf}   ·   {Preview(file)}   ·   {SizeOf(file.Length)}");
             }
             Contents.Text = string.Join(Environment.NewLine, rows);
             Contents.Visibility = Visibility.Visible;

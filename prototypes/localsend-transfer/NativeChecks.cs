@@ -13,6 +13,10 @@ namespace Mica.Transfer;
 
 public partial class TransferWindow
 {
+    CheckBox East => boxes["east"];
+    CheckBox West => boxes["west"];
+    CheckBox Series => boxes["series"];
+
     internal async Task<string> VerifyAsync(string output)
     {
         int protocol = await Checks.ProtocolAsync();
@@ -153,6 +157,26 @@ public partial class TransferWindow
         await Layout();
         Check(Viewport.VerticalOffset > 0 && Inspect.TranslatePoint(new Point(0, Inspect.ActualHeight), Viewport).Y
             <= Viewport.ViewportHeight, "small viewport scroll");
+        await Toggle(EnabledToggle);
+        Check(Meter.Value == 0 && Counter.Text == "" && Contents.Visibility == Visibility.Collapsed &&
+            !Inspect.IsEnabled && !Send.IsEnabled, "off clears receipt status");
+        var empty = new TransferWindow([new Parcel(new("empty", "空白.custom", 0, "application/octet-stream"), [])], 650);
+        new WindowInteropHelper(empty).EnsureHandle();
+        await Toggle(empty.EnabledToggle);
+        await Press(empty.Send);
+        await Checks.Until(() => empty.receiver.Waiting, "empty batch review");
+        Check(empty.FileRows.Children.Count == 1 && empty.boxes.Count == 1 &&
+            Equals(empty.boxes["empty"].Content, "空白.custom") && empty.Selection.Text == "已选 1 / 1 项",
+            "arbitrary pending item rendered");
+        await Press(empty.Accept);
+        await Checks.Until(() => empty.receiver.Issued, "zero-byte ticket");
+        Check(empty.Cancel.IsEnabled && empty.Meter.Value == 0 && empty.TitleText.Text == "正在传输", "empty transfer cancellable");
+        await Press(empty.Cancel);
+        await Checks.Until(() => empty.sender == null, "empty cancellation");
+        Check(empty.TitleText.Text == "已取消发送" && !empty.inbox.Created && !empty.receiver.Busy,
+            "cancel empty transfer before publish");
+        empty.Close();
+
         var closing = new TransferWindow();
         new WindowInteropHelper(closing).EnsureHandle();
         await Toggle(closing.EnabledToggle);

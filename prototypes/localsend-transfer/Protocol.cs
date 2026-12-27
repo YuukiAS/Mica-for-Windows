@@ -13,7 +13,7 @@ internal sealed record Device(string Alias, string DeviceType, string Version = 
     public int Port => 53317;
 }
 
-internal sealed record Item(string Id, string FileName, int Size, string FileType,
+internal sealed record Item(string Id, string FileName, long Size, string FileType,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha256 = null);
 internal sealed record Offer(Device Info, Dictionary<string, Item> Files);
 internal sealed record Ticket(string SessionId, Dictionary<string, string> Files);
@@ -65,7 +65,17 @@ internal sealed class FixtureLink(Receiver receiver, Peer peer) : HttpMessageHan
     };
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-        receiver.Owner.InvokeAsync(() => receiver.HandleAsync(peer, request, token)).Task.Unwrap();
+        receiver.Owner.InvokeAsync(() => receiver.HandleAsync(this, peer, request, token)).Task.Unwrap();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (receiver.Owner.CheckAccess()) receiver.Disconnect(this);
+            else receiver.Owner.InvokeAsync(() => receiver.Disconnect(this));
+        }
+        base.Dispose(disposing);
+    }
 }
 
 internal sealed class Sender(Receiver receiver, Peer peer) : IDisposable
@@ -74,6 +84,8 @@ internal sealed class Sender(Receiver receiver, Peer peer) : IDisposable
     readonly CancellationTokenSource stop = new();
     Ticket? current;
     bool disposed;
+    bool cancelling;
+    internal bool LocalStopRequested => stop.IsCancellationRequested;
 
     public async Task<Outcome> SendAsync(Parcel[] items, bool truncate)
     {
@@ -93,18 +105,31 @@ internal sealed class Sender(Receiver receiver, Peer peer) : IDisposable
             }
             return receiver.Last is { } receipt ? new(200, receipt) : new(500);
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return new(0); }
-        finally { current = null; }
+        catch (OperationCanceledException) when (cancelling || stop.IsCancellationRequested) { return new(0); }
+        finally
+        {
+            current = null;
+            // A cancelled preparation may already have issued its ticket. Closing
+            // this fixture link releases only the matching request at the receiver.
+            if (stop.IsCancellationRequested) client.Dispose();
+        }
     }
 
     public async Task CancelAsync()
     {
-        if (current is { } ticket)
+        cancelling = true;
+        try
         {
-            using var response = await client.PostAsync($"{Route.Cancel}?sessionId={ticket.SessionId}", null);
-            if (!response.IsSuccessStatusCode) return;
+            if (current is { } ticket)
+            {
+                using var response = await client.PostAsync($"{Route.Cancel}?sessionId={ticket.SessionId}", null);
+            }
         }
-        if (!disposed) stop.Cancel();
+        finally
+        {
+            // A late or rejected cancellation must still stop the local send.
+            if (!disposed) stop.Cancel();
+        }
     }
 
     public void Dispose()

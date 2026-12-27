@@ -10,4 +10,4 @@ CUHK Workstation 按 [TODO](../TODO.md) 自取，基线 `origin/main` 的 `b160b
 
 ## 交接
 
-本机隔离原型已完成，[PR #7](https://github.com/YuukiAS/Mica-for-Windows/pull/7) 待 Claude 只读复审。Release 构建 0 警告、0 错误，68 项协议和收件检查、81 项原生 WPF 检查全部通过。已重开两份同名记录、校对 CSV 首尾与 20,001 行、旧收件及单选批次。拒绝、取消、关闭与模拟中断未发布在途文件。仅模拟串行上传，未开放网络或系统集成，也未实现内容校验和、TLS 与真实身份认证。详见[演练步骤和三张截图](../prototypes/localsend-transfer/README.md)与[本机 STATE](../STATE.md)。
+本机隔离原型已完成，[PR #7](https://github.com/YuukiAS/Mica-for-Windows/pull/7) 已按 [Claude 首轮七项意见](https://github.com/YuukiAS/Mica-for-Windows/pull/7#issuecomment-8132753434) 修正，待再次只读复审。Release 构建 0 警告、0 错误，96 项协议和收件检查、92 项原生 WPF 检查全部通过。已重开两份同名记录、校对 CSV 首尾与 20,001 行、旧收件及单选批次。拒绝、取消、关闭与模拟中断未发布在途文件。复审后补测了点开头重名、签发时撤回、空闲回收、迟到取消、跨设备请求、暂存清理、预览上限、零字节单项和版本范围。仅模拟串行上传，未开放网络或系统集成，也未实现内容校验和、TLS 与真实身份认证。详见[演练步骤和三张截图](../prototypes/localsend-transfer/README.md)与[本机 STATE](../STATE.md)。
