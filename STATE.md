@@ -2,7 +2,7 @@
 
 ### 2026-12-28 · 本机合成文件互传
 
-[任务](tasks/2026-12-28-workstation-localsend-transfer.md) · [本机演练与三张模拟图](prototypes/localsend-transfer/README.md) · `work/workstation-localsend-transfer`。基线 `origin/main` 的 `b160b72`，已完成本端隔离实现，待 Claude 只读复审。独立于 #3–#6，各分支起点都没有 STATE，统筹合入时保留各条交接。
+[任务](tasks/2026-12-28-workstation-localsend-transfer.md) · [本机演练与三张模拟图](prototypes/localsend-transfer/README.md) · `work/workstation-localsend-transfer`。基线 `origin/main` 的 `b160b72`，已完成本端隔离实现，[PR #7](https://github.com/YuukiAS/Mica-for-Windows/pull/7) 待 Claude 只读复审。独立于 #3–#6，各分支起点都没有 STATE，统筹合入时保留各条交接。
 
 - 按 [PR #2](https://github.com/YuukiAS/Mica-for-Windows/pull/2) D-MICA-WIN-003 和 [LocalSend v2.2 上传流程](https://github.com/localsend/protocol#4-file-transfer-http-aka-upload-api) 在 Windows 用 C# 实现进程内收发。默认关闭，两端同窗演练。发起后先列清单，可拒绝、仅收部分或全部接收。关闭、撤回或传输中取消不发布在途批次。
 - 只接收样例文件。全部所选内容在内存中核对长度，再将临时批次一次移动到新目录。文件用独占新建，批次及文件重名一律编号另存。程序没有开放用户文件路径。底层写盘失败时可能保留未发布的临时批次。
