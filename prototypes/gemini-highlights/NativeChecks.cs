@@ -35,19 +35,48 @@ public partial class ReaderWindow
 
         var isolated = new ReadingSession();
         var unicode = new Turn(2, true, "A😀e\u0301 B");
-        isolated.Switch(new Conversation("boundary", [unicode]));
+        isolated.Switch(new Conversation("boundary", [new(1, false, "test"), unicode], 2));
         Check(!isolated.Add(unicode, 0, 1), "disabled policy");
         isolated.Enable(true);
         Check(!isolated.Add(unicode, 1, 1) && !isolated.Add(unicode, 3, 1) &&
             !isolated.Add(unicode, 5, 1) && !isolated.Add(unicode, -1, 2), "reject partial graphemes and blanks");
         Check(isolated.Add(unicode, 1, 4), "whole graphemes");
-        isolated.Current.Turns[0] = unicode with { Text = unicode.Text + "!" };
+        isolated.Current.Turns[1] = unicode with { Text = unicode.Text + "!" };
         Check(isolated.Unresolved == 1, "changed source version");
         bool refused = false;
         try { isolated.Plan(); }
         catch (InvalidOperationException) { refused = true; }
         Check(refused, "no implicit omissions");
         Check(new ReadingSession().Marks.Count == 0, "nothing restored on relaunch");
+
+        foreach (uint codepoint in new uint[] { 0, 0xd800, 0xdfff, 0x110000, uint.MaxValue })
+        {
+            bool rejected = false;
+            try { Pdf.Decode(codepoint); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected, "reject invalid scalar");
+        }
+        Check(Pdf.Decode(0x1f600).Utf16SequenceLength == 2, "support supplementary scalar");
+
+        var complete = Conversation.Reading();
+        var first = complete.Turns[0];
+        var secondTurn = complete.Turns[1];
+        foreach (var bad in new Conversation[] {
+            complete with { Expected = null },
+            complete with { Turns = [secondTurn, first] },
+            complete with { Turns = [first, first] },
+            complete with { Turns = [first with { Answer = true }] },
+            complete with { Turns = [first, secondTurn with { Complete = false }] }
+        })
+            Check(ExportScope.Inspect(bad).Blocked, "reject unknown scope, order, duplicate or role conflict");
+        var incomplete = new ReadingSession();
+        incomplete.Switch(complete with { Turns = [first, secondTurn] });
+        bool noMarkdown = false, noPdf = false;
+        try { incomplete.Markdown(); }
+        catch (InvalidOperationException) { noMarkdown = true; }
+        try { incomplete.Plan(); }
+        catch (InvalidOperationException) { noPdf = true; }
+        Check(noMarkdown && noPdf, "both exporters require explicit partial consent");
 
         async Task Settle()
         {
@@ -111,9 +140,19 @@ public partial class ReaderWindow
         Viewport.ScrollToTop();
         await Settle();
         Check(Stripes(2) > 0, "restore on scroll");
-        answer.Select(second, quote.Length);
+        answer.Select(second - 1, quote.Length);
         await Press(AddMark);
         Check(session.Marks.Count == 1, "reject overlap");
+        answer.Select(0, quote.Length);
+        await Press(AddMark);
+        Check(session.Marks.Count == 2 && answer.IsInactiveSelectionHighlightEnabled, "separate mark");
+        answer.Select(second + 1, 2);
+        Check(Equals(AddMark.Content, "取消高亮"), "offer specific removal");
+        await Press(AddMark);
+        Check(session.Marks is [{ Start: 0 }], "remove earlier mark only");
+        await Press(Undo);
+        answer.Select(second, quote.Length);
+        await Press(AddMark);
         Field(1).Select(0, 3);
         Check(!AddMark.IsEnabled, "question unsupported");
         Chats.SelectedIndex = 1;
@@ -179,6 +218,85 @@ public partial class ReaderWindow
             multi.Notes[0].Page == 0 &&
             multi.Notes[^1].Page == multi.Pages - 1 && multi.Text.Contains("FIRST-000") &&
             multi.Text.Contains("END-119") && multi.Text == Pdf.Compact(longPlan.Text), "long PDF");
+        var special = new ReadingSession();
+        var specialTurn = new Turn(2, true, "观察 😀 q\u0301\n~~~python\nshow()\n~~~\n| A | B |\n> 引用");
+        special.Switch(new Conversation("字符边界", [new(1, false, "Unicode"), specialTurn], 2));
+        special.Enable(true);
+        Check(special.Add(specialTurn, 3, 5), "emoji and combining character mark");
+        var specialPlan = special.Plan();
+        Check(specialPlan.Html.Contains("mono\">show()") && specialPlan.Html.Contains("mono\">| A") &&
+            specialPlan.Html.Contains("quote\">&gt;"), "LF formatting");
+        // A long, inert HTML comment exercises the memory transport without thousands of pages.
+        specialPlan = specialPlan with { Html = specialPlan.Html + "<!--" + new string('x', 2_100_000) + "-->" };
+        byte[] specialPdf = await Printer.PrintAsync(handle, specialPlan);
+        string specialPath = Path.Combine(directory, "unicode.pdf");
+        File.WriteAllBytes(specialPath, specialPdf);
+        var unicodeRead = Pdf.Inspect(File.ReadAllBytes(specialPath),
+            Directory.CreateDirectory(Path.Combine(directory, "unicode-pages")).FullName);
+        Check(unicodeRead.Text == Pdf.Compact(specialPlan.Text), "Unicode PDF round trip");
+        CheckCoverage(unicodeRead, specialPlan);
+        Chats.SelectedIndex = 0;
+        await Settle();
+        await Toggle();
+        Field(4).Select(0, quote.Length);
+        await Press(AddMark);
+        Scenario.SelectedIndex = 1;
+        await Settle();
+        Check(session.Marks.Count == 0 && Stripes(4) == 0, "same chat, branch isolated");
+        ChooseFile = ext => Path.Combine(directory, "alternate" + ext);
+        await Press(SaveMd);
+        string alternate = File.ReadAllText(Path.Combine(directory, "alternate.md"));
+        Check(alternate.Contains("另一分支的观察建议") && !alternate.Contains(Regenerated), "selected branch only");
+        Scenario.SelectedIndex = 0;
+        await Settle();
+        Check(session.Marks is [{ TurnId: 4 }], "restore selected branch");
+        int destinations = 0;
+        ChooseFile = ext => { destinations++; return Path.Combine(directory, "partial" + ext); };
+        Scenario.SelectedIndex = 4;
+        await Settle();
+        await Press(SaveMd);
+        await Press(SavePdf);
+        Check(destinations == 0 && Hint.Text.Contains("无法核实"), "unknown limits fail closed");
+        Scenario.SelectedIndex = 2;
+        await Settle();
+        Check(!Regenerate.IsEnabled && Hint.Text.Contains("缺少"), "missing turn explained");
+        Capture("partial");
+        int partialPrompts = 0;
+        AllowPartial = _ => { partialPrompts++; return false; };
+        await Press(SaveMd);
+        await Press(SavePdf);
+        Check(destinations == 0 && partialPrompts == 2, "partial cancelled before choosing files");
+        AllowPartial = s => s.Included.Length == 3;
+        await Press(SavePdf);
+        var partialPdf = Pdf.Inspect(File.ReadAllBytes(Path.Combine(directory, "partial.pdf")),
+            Directory.CreateDirectory(Path.Combine(directory, "partial-pages")).FullName);
+        Check(partialPdf.Text.Contains("部分导出") && !partialPdf.Text.Contains(Pdf.Compact(Regenerated)) &&
+            partialPdf.Notes.Count == 1, "partial PDF labelled and missing turn omitted");
+        CheckCoverage(partialPdf, session.Plan(allowPartial: true));
+        Scenario.SelectedIndex = 3;
+        await Settle();
+        Field(4).Select(0, 3);
+        Check(!AddMark.IsEnabled && session.Unresolved == 1, "unfinished text not selectable for highlighting");
+        await Press(SaveMd);
+        string partialMd = File.ReadAllText(Path.Combine(directory, "partial.md"));
+        Check(partialMd.Contains("部分导出") && partialMd.Contains("最后一条回答尚未完成") &&
+            !partialMd.Contains("还在生成这条回答") && partialMd.Contains(Regenerated), "omit streaming tail");
+        Scenario.SelectedIndex = 0;
+        await Settle();
+        Check(session.Unresolved == 0 && session.Marks.Count == 1, "restore after streaming");
+        var closing = new ReaderWindow();
+        new WindowInteropHelper(closing).EnsureHandle();
+        string cancelled = Path.Combine(directory, "cancelled.pdf");
+        closing.ChooseFile = _ => cancelled;
+        closing.session.Enable(true);
+        closing.session.Add(closing.session.Current.Turns[1], 0, 2);
+        var pending = closing.ExportAsync(true);
+        Check(!pending.IsCompleted && closing.busy && !closing.IsVisible, "real print in flight");
+        string beforeClose = closing.Hint.Text;
+        closing.Close();
+        await pending;
+        Check(closing.session.Marks.Count == 0 && !File.Exists(cancelled) &&
+            closing.Hint.Text == beforeClose && !closing.Surface.IsEnabled, "closing skips write and refresh");
         return $"{checks} checks | TextPattern rectangles: {nativeCount}/{mixedCount} | PDF: {pdf.Pages} pages, " +
             $"{pdf.Notes.Count} annotations | long: {multi.Pages} pages, {multi.Notes.Count} annotations";
     }

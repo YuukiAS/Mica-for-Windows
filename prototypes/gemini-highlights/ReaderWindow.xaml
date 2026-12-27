@@ -33,6 +33,14 @@
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
         <ui:ToggleSwitch x:Name="Lock" DockPanel.Dock="Right" Content="临时高亮" OnContent="" OffContent=""
           AutomationProperties.Name="临时高亮" VerticalAlignment="Center"/>
+        <ComboBox x:Name="Scenario" DockPanel.Dock="Right" SelectedIndex="0" Width="158" VerticalAlignment="Center"
+                  Margin="0,0,16,0" AutomationProperties.Name="模拟导出范围">
+          <ComboBoxItem Content="完整 · 原分支"/>
+          <ComboBoxItem Content="完整 · 另一分支"/>
+          <ComboBoxItem Content="模拟缺轮"/>
+          <ComboBoxItem Content="回答生成中"/>
+          <ComboBoxItem Content="起止范围未知"/>
+        </ComboBox>
         <Border Width="44" Height="44" CornerRadius="12" Margin="0,0,13,0" Background="#075FC6">
           <Path Data="M4,16 L15,5 L20,10 L9,21 L4,21 Z M6,14 L11,19 M14,21 H22" Stroke="White"
              StrokeLineJoin="Round" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"/>

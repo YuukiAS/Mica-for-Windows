@@ -12,7 +12,7 @@ $result = Get-Content -LiteralPath (Join-Path $dir 'result.txt') -Raw -Encoding 
 if ($process.ExitCode -ne 0 -or $result -notlike 'PASS *') {
     throw "WPF exit $($process.ExitCode) $result"
 }
-foreach ($file in 'reading.pdf','reading.md','marked.png','wrapped.png','stale.png','page-1.png','unmarked.pdf','long.pdf') {
+foreach ($file in 'reading.pdf','reading.md','marked.png','wrapped.png','stale.png','page-1.png','unmarked.pdf','long.pdf','partial.md','partial.pdf','partial.png','unicode.pdf','alternate.md') {
     if (!(Test-Path -LiteralPath (Join-Path $dir $file))) { throw "Missing $file" }
 }
 Write-Output "$($result.Trim()) | $dir"

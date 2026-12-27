@@ -24,9 +24,34 @@ internal static class Pdf
         if (!ok) throw new InvalidDataException("PDF structure or coordinates could not be verified.");
     }
 
-    static T Open<T>(byte[] bytes, Func<FpdfDocumentT, T> use)
+    // PDFium is process-global and not thread-safe. Initialization and teardown
+    // happen exactly once. Shutdown waits for any in-flight document to close.
+    static readonly object Gate = new();
+    static bool stopped;
+    static Pdf()
     {
         FPDF_InitLibrary();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            lock (Gate)
+            {
+                stopped = true;
+                FPDF_DestroyLibrary();
+            }
+        };
+    }
+
+    static T Open<T>(byte[] bytes, Func<FpdfDocumentT, T> use)
+    {
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(stopped, typeof(Pdf));
+            return WithDocument(bytes, use);
+        }
+    }
+
+    static T WithDocument<T>(byte[] bytes, Func<FpdfDocumentT, T> use)
+    {
         var memory = GCHandle.Alloc(bytes, GCHandleType.Pinned);
         try
         {
@@ -35,7 +60,7 @@ internal static class Pdf
             try { return use(doc); }
             finally { FPDF_CloseDocument(doc); }
         }
-        finally { memory.Free(); FPDF_DestroyLibrary(); }
+        finally { memory.Free(); }
     }
 
     static void Visit(FpdfDocumentT doc, Action<int, FpdfPageT, FpdfTextpageT> action)
@@ -55,19 +80,42 @@ internal static class Pdf
         }
     }
 
+    internal static Rune Decode(uint code)
+    {
+        if (code == 0 || !Rune.TryCreate(code, out var rune))
+            throw new InvalidDataException($"Invalid PDF text mapping (U+{code:X}).");
+        return rune;
+    }
+
+    // Some PDFium text pages expose a supplementary scalar as two UTF-16
+    // entries. Join a valid pair and reject an unpaired half like any bad mapping.
+    static Rune ReadRune(FpdfTextpageT text, ref int index, int count)
+    {
+        uint first = FPDFTextGetUnicode(text, index);
+        if (first is >= 0xd800 and <= 0xdbff && index + 1 < count)
+        {
+            uint second = FPDFTextGetUnicode(text, index + 1);
+            if (second is >= 0xdc00 and <= 0xdfff &&
+                Rune.TryCreate((char)first, (char)second, out var pair))
+            {
+                index++;
+                return pair;
+            }
+        }
+        return Decode(first);
+    }
+
     static void ReadText(FpdfTextpageT text, int page, StringBuilder output, List<Glyph>? glyphs)
     {
         int count = FPDFTextCountChars(text);
         for (int i = 0; i < count; i++)
         {
-            int code = (int)FPDFTextGetUnicode(text, i);
-            if (!Rune.IsValid(code)) throw new InvalidDataException("Invalid text layer.");
-            foreach (char c in char.ConvertFromUtf32(code))
-            {
-                if (char.IsWhiteSpace(c)) continue;
-                output.Append(c);
-                glyphs?.Add(new(page, i));
-            }
+            int first = i;
+            var rune = ReadRune(text, ref i, count);
+            if (Rune.IsWhiteSpace(rune)) continue;
+            output.Append(rune.ToString());
+            for (int j = 0; j < rune.Utf16SequenceLength; j++)
+                glyphs?.Add(new(page, Math.Min(first + j, i)));
         }
     }
 
@@ -157,14 +205,21 @@ internal static class Pdf
     static HashSet<int> Covered(FpdfTextpageT text, int offset, List<Box> lines)
     {
         var covered = new HashSet<int>();
-        for (int i = 0; i < FPDFTextCountChars(text); i++)
+        int count = FPDFTextCountChars(text);
+        for (int i = 0; i < count; i++)
         {
-            var rune = new Rune((int)FPDFTextGetUnicode(text, i));
+            int first = i;
+            var rune = ReadRune(text, ref i, count);
             if (Rune.IsWhiteSpace(rune)) continue;
-            double l = 0, r = 0, b = 0, t = 0;
-            Require(FPDFTextGetCharBox(text, i, ref l, ref r, ref b, ref t) != 0);
-            double x = (l + r) / 2, y = (b + t) / 2;
-            if (lines.Any(box => box.Left <= x && x <= box.Right && box.Bottom <= y && y <= box.Top))
+            bool inside = false;
+            for (int k = first; k <= i; k++)
+            {
+                double l = 0, r = 0, b = 0, t = 0;
+                Require(FPDFTextGetCharBox(text, k, ref l, ref r, ref b, ref t) != 0);
+                double x = (l + r) / 2, y = (b + t) / 2;
+                inside |= lines.Any(box => box.Left <= x && x <= box.Right && box.Bottom <= y && y <= box.Top);
+            }
+            if (inside)
                 for (int j = 0; j < rune.Utf16SequenceLength; j++) covered.Add(offset + j);
             offset += rune.Utf16SequenceLength;
         }

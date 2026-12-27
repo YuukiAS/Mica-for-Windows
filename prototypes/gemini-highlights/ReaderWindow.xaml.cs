@@ -18,18 +18,26 @@ public partial class ReaderWindow : Window
     readonly Conversation[] chats = [Conversation.Reading(), Conversation.Long()];
     readonly Dictionary<TextBox, (Turn Turn, Canvas Layer)> fields = new();
     TextBox? selected;
+    readonly CancellationTokenSource lifetime = new();
     bool busy;
     Exception? verificationError;
     int nativeRectangles;
     internal Func<string, string?>? ChooseFile;
     internal Func<int, bool>? ContinueWithoutMissing;
+    internal Func<ExportScope, bool>? AllowPartial;
 
     public ReaderWindow()
     {
         InitializeComponent();
         Lock.Checked += (_, _) => { session.Enable(true); Refresh(); };
         Lock.Unchecked += (_, _) => { session.Enable(false); Refresh("已清除所有会话的高亮。"); };
-        Chats.SelectionChanged += (_, _) => ShowChat();
+        Chats.SelectionChanged += (_, _) =>
+        {
+            Scenario.IsEnabled = Chats.SelectedIndex == 0;
+            if (!Scenario.IsEnabled && Scenario.SelectedIndex != 0) Scenario.SelectedIndex = 0;
+            else ShowChat();
+        };
+        Scenario.SelectionChanged += (_, _) => ShowChat();
         Viewport.ScrollChanged += (_, _) => Paint();
         AddMark.Click += (_, _) => AddSelection();
         Undo.Click += (_, _) => { session.Undo(); Refresh(); };
@@ -41,7 +49,11 @@ public partial class ReaderWindow : Window
         };
         SaveMd.Click += async (_, _) => await ExportAsync(false);
         SavePdf.Click += async (_, _) => await ExportAsync(true);
-        Closed += (_, _) => session.Enable(false);
+        Closed += (_, _) =>
+        {
+            lifetime.Cancel();
+            session.Enable(false);
+        };
         ShowChat();
     }
 
@@ -52,7 +64,24 @@ public partial class ReaderWindow : Window
         selected = null;
         Thread.Children.Clear();
         fields.Clear();
-        session.Switch(chats[Chats.SelectedIndex]);
+        var source = chats[Chats.SelectedIndex];
+        session.Switch(Scenario.SelectedIndex switch
+        {
+            1 => source with
+            {
+                Branch = "另一分支",
+                Turns = source.Turns.Select(t => t.Id == 2
+                    ? t with { Text = "另一分支的观察建议。先让眼睛适应黑暗。记下观测地点。" } : t).ToArray()
+            },
+            2 => source with { Turns = source.Turns.Where(t => t.Id != 2).ToArray() },
+            3 => source with
+            {
+                Turns = source.Turns.Select(t => t.Id == 4
+                    ? t with { Text = "还在生成这条回答…", Complete = false } : t).ToArray()
+            },
+            4 => source with { Expected = null },
+            _ => source
+        });
         foreach (var turn in session.Current.Turns)
         {
             var heading = new TextBlock
@@ -64,6 +93,7 @@ public partial class ReaderWindow : Window
             var box = new TextBox
             {
                 Text = turn.Text, IsReadOnly = true, IsUndoEnabled = false, AcceptsReturn = true,
+                IsInactiveSelectionHighlightEnabled = true,
                 TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent,
                 BorderThickness = new Thickness(), Padding = new Thickness(), FontSize = 16,
                 Foreground = Ink("#172435"), FontFamily = new FontFamily("Microsoft YaHei UI"),
@@ -113,8 +143,19 @@ public partial class ReaderWindow : Window
         nativeRectangles = 0;
         for (int i = 0; i + 3 < bounds.Length; i += 4)
             if (bounds[i + 2] > 0 && bounds[i + 3] > 0) nativeRectangles++;
-        if (start != box.SelectionStart || text != box.SelectedText || field.Turn.Text != box.Text ||
-            !session.Add(field.Turn, start, text.Length))
+        if (start != box.SelectionStart || text != box.SelectedText || field.Turn.Text != box.Text)
+        {
+            Refresh("选区已改变，请重新选择。");
+            return;
+        }
+        if (session.Containing(field.Turn, start, text.Length) is { } mark)
+        {
+            session.Remove(mark);
+            box.Select(start + text.Length, 0);
+            Refresh("已取消这处高亮。");
+            return;
+        }
+        if (!session.Add(field.Turn, start, text.Length))
         {
             Refresh("请在当前回答中选择一段未标记的完整文字。");
             return;
@@ -126,9 +167,13 @@ public partial class ReaderWindow : Window
     void RefreshButtons()
     {
         AddMark.IsEnabled = session.Enabled && selected is { SelectionLength: > 0 } box &&
-            fields.TryGetValue(box, out var field) && field.Turn.Answer;
+            fields.TryGetValue(box, out var field) && field.Turn.Answer && field.Turn.Complete;
+        AddMark.Content = selected is { } target && fields.TryGetValue(target, out var current) &&
+            session.Containing(current.Turn, target.SelectionStart, target.SelectionLength) != null
+                ? "取消高亮" : "高亮选区";
         Undo.IsEnabled = session.Marks.Count > 0;
-        Regenerate.IsEnabled = Chats.SelectedIndex == 0 && session.Current.Turns[1].Text != Regenerated;
+        Regenerate.IsEnabled = Chats.SelectedIndex == 0 && Scenario.SelectedIndex == 0 &&
+            session.Current.Turns[1].Text != Regenerated;
     }
 
     static readonly string Regenerated = "这是重新生成的回答。先让眼睛适应黑暗。此前的标记需要重新核对。";
@@ -138,6 +183,9 @@ public partial class ReaderWindow : Window
         RefreshButtons();
         int missing = session.Unresolved;
         Count.Text = $"高亮 {session.Marks.Count - missing} 处";
+        var scope = session.Scope;
+        if (scope.Blocked) status ??= scope.Reason;
+        if (scope.Partial) status ??= $"{scope.Reason}，仅可选择部分导出。";
         Hint.Text = status ?? (missing > 0 ? $"有 {missing} 处无法匹配，已隐藏。可撤销或重新选择。" :
             session.Enabled ? "选中一段回答，再点「高亮选区」。关闭后全部清除。" :
             "开启临时高亮后，可标记回答中的文字。");
@@ -184,6 +232,10 @@ public partial class ReaderWindow : Window
         MessageBox.Show(this, $"有 {missing} 处高亮无法匹配。要仅保留其余高亮并导出吗？", "导出 PDF",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
+    bool ConfirmPartial(ExportScope scope) => AllowPartial?.Invoke(scope) ??
+        MessageBox.Show(this, $"{scope.Reason}。要仅保存当前分支中 {scope.Included.Length} 条已完成的消息吗？",
+            "部分导出", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+
     string? Destination(string extension)
     {
         if (ChooseFile != null) return ChooseFile(extension);
@@ -197,11 +249,15 @@ public partial class ReaderWindow : Window
 
     async Task ExportAsync(bool pdf)
     {
-        if (busy) return;
+        if (busy || lifetime.IsCancellationRequested) return;
         busy = true;
         try
         {
+            var scope = session.Scope;
+            if (scope.Blocked) { Refresh(scope.Reason); return; }
+            if (scope.Partial && !ConfirmPartial(scope)) { Refresh("已取消部分导出，没有写入文件。"); return; }
             int missing = session.Unresolved;
+            int kept = session.Marks.Count - missing;
             if (pdf && missing > 0 && !Confirm(missing)) { Refresh("已取消导出，没有写入文件。"); return; }
             string ext = pdf ? ".pdf" : ".md";
             if (Destination(ext) is not { } path) return;
@@ -215,14 +271,27 @@ public partial class ReaderWindow : Window
             Surface.IsEnabled = false;
             Hint.Text = "正在导出合成会话…";
             byte[] data = pdf
-                ? await Printer.PrintAsync(new WindowInteropHelper(this).Handle, session.Plan(omitUnresolved: true))
-                : Encoding.UTF8.GetBytes(session.Markdown());
+                ? await Printer.PrintAsync(new WindowInteropHelper(this).Handle, session.Plan(omitUnresolved: true, allowPartial: scope.Partial),
+                    token: lifetime.Token)
+                : Encoding.UTF8.GetBytes(session.Markdown(allowPartial: scope.Partial));
+            // The dispatcher serializes this final check and the short file write with Closed.
+            if (lifetime.IsCancellationRequested) return;
             using (var file = File.Open(path, FileMode.CreateNew)) file.Write(data);
-            Refresh(pdf ? $"已保存 PDF，保留 {session.Marks.Count - missing} 处高亮。" : "已保存 Markdown 原文。");
+            string outcome = pdf ? $"已保存 PDF，保留 {kept} 处高亮。" : "已保存 Markdown 原文。";
+            Refresh(scope.Partial ? $"部分导出 · {scope.Reason}。{outcome}" : outcome);
         }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
         catch (Exception e) when (ChooseFile != null) { verificationError = e; }
         catch (InvalidDataException) { Refresh("PDF 文字或批注位置核对失败，未保存。"); }
         catch (Exception) when (ChooseFile == null) { Refresh("无法导出，请检查可用目录及 WebView2 运行环境。"); }
-        finally { Surface.IsEnabled = true; busy = false; RefreshButtons(); }
+        finally
+        {
+            busy = false;
+            if (!lifetime.IsCancellationRequested)
+            {
+                Surface.IsEnabled = true;
+                RefreshButtons();
+            }
+        }
     }
 }

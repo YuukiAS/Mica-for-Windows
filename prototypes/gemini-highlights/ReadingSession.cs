@@ -4,12 +4,12 @@ using System.Text;
 
 namespace Mica.Reader;
 
-internal sealed record Turn(int Id, bool Answer, string Text)
+internal sealed record Turn(int Id, bool Answer, string Text, bool Complete = true)
 {
     public string Label => (Answer ? "Gemini" : "你") + $" · {(Id + 1) / 2:00}";
 }
 
-internal sealed record Conversation(string Name, Turn[] Turns)
+internal sealed record Conversation(string Name, Turn[] Turns, int? Expected = null, string Branch = "原分支")
 {
     public static Conversation Reading() => new("阅读笔记", [
         new(1, false, "如何记录一场流星雨？请给出简短的观察建议。"),
@@ -21,7 +21,7 @@ internal sealed record Conversation(string Name, Turn[] Turns)
             "| 时段 | 流星数 |\r\n| --- | --- |\r\n| 22:00–23:00 | 12 |\r\n\r\n" +
             "- 选择无云的夜晚\r\n- 记下开始与结束时间\r\n\r\n> 保持同一计时口径。\r\n\r\n" +
             "[示例记录](https://example.invalid/notes)\r\n\r\n[附件缺失，图片不可读取]")
-    ]);
+    ], Expected: 4);
 
     // Public synthetic bodies from Mica Web docs/product/samples/0.1-export/conversation.md.
     // Convert role names to the local Gemini labels and keep the original message text.
@@ -32,20 +32,22 @@ internal sealed record Conversation(string Name, Turn[] Turns)
             118 => "请解释公式、代码与表格。",
             119 => LastAnswer,
             _ => (i == 0 ? "FIRST" : "TURN") + $"-{i:000} · 中文长会话第 {i + 1} 条。"
-        })).ToArray());
+        })).ToArray(), Expected: 120);
 }
 
 internal sealed record Mark(int TurnId, string Version, int Start, int End)
 {
-    public bool Matches(Turn turn) => turn.Id == TurnId && turn.Answer && turn.Text == Version;
+    public bool Matches(Turn turn) => turn.Id == TurnId && turn.Complete && turn.Answer && turn.Text == Version;
 }
 
 internal sealed class ReadingSession
 {
-    readonly Dictionary<string, List<Mark>> byChat = new();
+    readonly Dictionary<(string Name, string Branch), List<Mark>> byChat = new();
+    (string, string) Active => (Current.Name, Current.Branch);
+    public ExportScope Scope => ExportScope.Inspect(Current);
     public bool Enabled { get; private set; }
     public Conversation Current { get; private set; } = Conversation.Reading();
-    public IReadOnlyList<Mark> Marks => byChat.TryGetValue(Current.Name, out var marks) ? marks : [];
+    public IReadOnlyList<Mark> Marks => byChat.TryGetValue(Active, out var marks) ? marks : [];
     public int Unresolved => Marks.Count(m => !Current.Turns.Any(m.Matches));
 
     public void Switch(Conversation chat) => Current = chat;
@@ -57,7 +59,7 @@ internal sealed class ReadingSession
 
     public bool Add(Turn turn, int start, int length)
     {
-        if (!Enabled || !turn.Answer || !Current.Turns.Contains(turn) ||
+        if (!Enabled || !turn.Answer || !turn.Complete || !Current.Turns.Contains(turn) ||
             start < 0 || length <= 0 || start > turn.Text.Length - length) return false;
         int end = start + length;
         var boundaries = StringInfo.ParseCombiningCharacters(turn.Text);
@@ -65,21 +67,37 @@ internal sealed class ReadingSession
             string.IsNullOrWhiteSpace(turn.Text[start..end])) return false;
         var mark = new Mark(turn.Id, turn.Text, start, end);
         if (Marks.Any(m => m.Matches(turn) && start < m.End && m.Start < end)) return false;
-        if (!byChat.TryGetValue(Current.Name, out var marks)) byChat.Add(Current.Name, marks = []);
+        if (!byChat.TryGetValue(Active, out var marks)) byChat.Add(Active, marks = []);
         marks.Add(mark);
         return true;
     }
 
-    public void Undo()
+    public Mark? Containing(Turn turn, int start, int length) =>
+        length <= 0 ? null : Marks.FirstOrDefault(m =>
+            m.Matches(turn) && m.Start <= start && length <= m.End - start);
+
+    public void Remove(Mark mark)
     {
-        if (byChat.TryGetValue(Current.Name, out var list) && list.Count > 0) list.RemoveAt(list.Count - 1);
+        if (byChat.TryGetValue(Active, out var list)) list.Remove(mark);
     }
 
-    public string Markdown() => string.Join("\r\n\r\n---\r\n\r\n",
-        Current.Turns.Select(t => $"## {t.Label}\r\n\r\n{t.Text}")) + "\r\n";
-
-    public PrintPlan Plan(bool omitUnresolved = false)
+    public void Undo()
     {
+        if (byChat.TryGetValue(Active, out var list) && list.Count > 0) list.RemoveAt(list.Count - 1);
+    }
+
+    public string Markdown(bool allowPartial = false)
+    {
+        var scope = Scope;
+        scope.RequirePermission(allowPartial);
+        return $"# {scope.Label(Current)}\r\n\r\n" + string.Join("\r\n\r\n---\r\n\r\n",
+            scope.Included.Select(t => $"## {t.Label}\r\n\r\n{t.Text}")) + "\r\n";
+    }
+
+    public PrintPlan Plan(bool omitUnresolved = false, bool allowPartial = false)
+    {
+        var scope = Scope;
+        scope.RequirePermission(allowPartial);
         if (Unresolved != 0 && !omitUnresolved) throw new InvalidOperationException("Unresolved highlights.");
         var html = new StringBuilder("""
             <!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -100,15 +118,15 @@ internal sealed class ReadingSession
             html.Append($"<{tag}>{WebUtility.HtmlEncode(text)}</{tag}>");
             source.Append(text);
         }
-        Block("h1", Current.Name);
-        foreach (var turn in Current.Turns)
+        Block("h1", scope.Label(Current));
+        foreach (var turn in scope.Included)
         {
             Block("h2", turn.Label);
             foreach (var mark in Marks.Where(m => m.Matches(turn)))
                 ranges.Add(new(source.Length + mark.Start, source.Length + mark.End));
             html.Append("<pre>");
             bool code = false;
-            var lines = turn.Text.Split("\r\n");
+            var lines = turn.Text.ReplaceLineEndings("\n").Split('\n');
             for (int i = 0; i < lines.Length; i++)
             {
                 var line = lines[i];
