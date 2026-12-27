@@ -1,0 +1,7 @@
+GetCursorPos
+MonitorFromPoint
+GetMonitorInfo
+GetDpiForMonitor
+GetDpiForWindow
+SetWindowPos
+IsWindowVisible
