@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <ArtifactsPath Condition="'$(MICA_OUT)' != ''">$(MICA_OUT)</ArtifactsPath>
+    <ArtifactsPath Condition="'$(MICA_OUT)' == ''">$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+</Project>
