@@ -2,7 +2,7 @@
 
 ### 2026-12-28 · Gemini 合成会话高亮与本地导出
 
-[任务](tasks/2026-12-28-workstation-gemini-highlights.md) · [操作、复现与模拟截图](prototypes/gemini-highlights/README.md) · `work/workstation-gemini-highlights`。基线 `origin/main` 的 `b160b72`，本端隔离原型已完成，待 Claude 只读复审。本分支与 #3、#4、#5 相互独立，均从没有 STATE 的基线开始，统筹整合时请保留各条本机记录。
+[任务](tasks/2026-12-28-workstation-gemini-highlights.md) · [操作、复现与模拟截图](prototypes/gemini-highlights/README.md) · `work/workstation-gemini-highlights`。基线 `origin/main` 的 `b160b72`，本端隔离原型已完成，[PR #6](https://github.com/YuukiAS/Mica-for-Windows/pull/6) 待 Claude 只读复审。本分支与 #3、#4、#5 相互独立，均从没有 STATE 的基线开始，统筹整合时请保留各条本机记录。
 
 - 原生 WPF 界面默认关闭高亮。核对选区、角色、轮次和原文，再在可见行绘制背景。选择同一句出现的第二处时只标该处。切换会话保留各自标记，重新生成后无法匹配的标记隐藏，PDF 导出前需明确选择是否省略。支持撤销，关闭清空。
 - Markdown 导出原文。WebView2 在独立 InPrivate 目录中排版，PDFiumCore 核对最终文字顺序并按页写入标准高亮批注。仅写入主动选择的本地新文件。长样例沿用 Mica Web 公开的 120 条合成正文，双方角色改为本端标签。

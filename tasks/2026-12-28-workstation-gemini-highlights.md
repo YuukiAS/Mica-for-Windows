@@ -10,6 +10,6 @@ CUHK Workstation 从 [TODO](../TODO.md) 自取，基线 `origin/main` 的 `b160b
 
 ## 交接
 
-本端隔离原型及验证已完成，待 Claude 只读复审。整机锁内 Release 构建零警告零错误。隐藏 WPF 演练共 47 项通过，包含 Unicode 边界和失配策略、自动化选区、窗口换行、会话隔离及 PDF 重开逐字核对。单行和跨行分别读到 1、2 个有面积的位置矩形。A4 短样例 1 页、2 条批注，6 × 8 英寸长样例 19 页、3 条批注，其中最后一处跨页。
+本端隔离原型及验证已完成，[PR #6](https://github.com/YuukiAS/Mica-for-Windows/pull/6) 待 Claude 只读复审。整机锁内 Release 构建零警告零错误。隐藏 WPF 演练共 47 项通过，包含 Unicode 边界和失配策略、自动化选区、窗口换行、会话隔离及 PDF 重开逐字核对。单行和跨行分别读到 1、2 个有面积的位置矩形。A4 短样例 1 页、2 条批注，6 × 8 英寸长样例 19 页、3 条批注，其中最后一处跨页。
 
 [操作、复现与三张模拟图](../prototypes/gemini-highlights/README.md) · [限制和后续验收](../STATE.md)。本轮未接入外部客户端、跨屏和真实设备，公式保留 TeX 源码。
