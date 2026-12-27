@@ -53,6 +53,29 @@ Test("preflight refuses missing, ambiguous, HDR and inaccessible outputs", (_, _
     }
 });
 
+Test("offline and HDR preflight reports both, retry waits for the last device", (d, s) =>
+{
+    var left = d.Screens[0];
+    d.Screens.RemoveAt(0);
+    d.Screens[0] = d.Screens[0] with { Hdr = true };
+    var blocked = s.Apply();
+    Require(blocked.Result == Result.NotApplied && blocked.Waiting is [Portable, Laptop]);
+    Require(blocked.Changed.Count == 0 && d.Writes == 0 && s.Mode == Mode.Idle);
+    d.Screens.Add(left with { Connection = 301 });
+    Require(s.Apply().Waiting is [Laptop] && d.Writes == 0);
+    d.Screens[0] = d.Screens[0] with { Hdr = false };
+    Require(s.Apply().Result == Result.Applied && d.Writes == 2);
+});
+
+Test("idle observations never imply an applied but unlocked profile", (d, s) =>
+{
+    Require(s.Observe().Result == Result.Idle && d.Writes == 0);
+    s.Apply();
+    Require(s.Observe().Result == Result.Unlocked);
+    s.Restore();
+    Require(s.Observe().Result == Result.Idle && !s.Locked);
+});
+
 Test("lock is explicit, only drift is written, unlock stops repairs", (d, s) =>
 {
     s.Apply();

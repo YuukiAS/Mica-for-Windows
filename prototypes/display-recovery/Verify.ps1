@@ -15,7 +15,7 @@ $result = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report
 if ($process.ExitCode -ne 0 -or $result -notlike 'PASS *') {
     throw "WPF exit $($process.ExitCode) $result"
 }
-foreach ($image in 'repaired.png','pending.png','rollback.png') {
+foreach ($image in 'repaired.png','pending.png','rollback.png','blocked.png','mixed.png') {
     if (!(Test-Path -LiteralPath (Join-Path $dir $image))) { throw "Missing $image" }
 }
 Write-Output "$($result.Trim()) | $dir"

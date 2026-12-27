@@ -117,14 +117,19 @@ public partial class PreviewWindow : Window
 
     private (string Title, string Detail) Describe(Report? report)
     {
-        if (report == null)
+        if (report == null || report.Result == Result.Idle)
             return ("尚未应用方案", "应用时会分别保存两块屏幕的原色。关闭调色后可还原。");
-        string waiting = string.Join("、", report.Waiting.Select(k => k == Portable ? "左屏" : "右屏"));
+        static string Names(IReadOnlyList<string> keys) =>
+            string.Join("、", keys.Select(k => k == Portable ? "左屏" : "右屏"));
+        string waiting = Names(report.Waiting);
         return report.Result switch
         {
             Result.NotApplied => ("未应用方案", $"{waiting}不满足条件。请确认两屏均已连接、处于 SDR 且能回读颜色。"),
             Result.Applied => ("两屏均符合方案", "已核对 RGB 和伽马。开启锁定后，调色丢失时才会自动恢复。"),
             Result.Unlocked => ("未开启调色锁定", "保留当前颜色，不会自动恢复。"),
+            Result.Checked when waiting.Length > 0 && report.Changed.Count > 0 =>
+                ($"已恢复{Names(report.Changed)}调色，{waiting}暂停",
+                 "已回读确认恢复结果。暂停的屏幕恢复可用后再检查。"),
             Result.Checked when waiting.Length > 0 => ($"{waiting}暂停调色",
                 "只对可识别且能回读颜色的 SDR 屏幕生效。屏幕恢复可用时再检查。"),
             Result.Checked when report.Changed.Count == 0 => ("两屏调色已锁定", "当前颜色符合方案，本次无需写入。"),

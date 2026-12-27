@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -41,6 +42,17 @@ public partial class PreviewWindow
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         }
 
+        async Task SetToggle(ToggleButton control, bool desired)
+        {
+            if (!control.IsEnabled || control.IsChecked == desired)
+                throw new InvalidOperationException($"Cannot toggle {control.Name} to {desired}.");
+            var peer = new ToggleButtonAutomationPeer(control);
+            ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            if (control.IsChecked != desired)
+                throw new InvalidOperationException($"{control.Name} did not toggle to {desired}.");
+        }
+
         async Task Capture(string name)
         {
             await Task.Delay(400);
@@ -60,7 +72,7 @@ public partial class PreviewWindow
         await Press(Apply);
         Check("两屏均符合方案", 2, LockToggle.IsChecked == false && !Apply.IsEnabled &&
             PortableCard.Red.Text == "-10 / -10" && LaptopCard.Blue.Text == "-18 / -18");
-        LockToggle.IsChecked = true;
+        await SetToggle(LockToggle, true);
         Check("两屏调色已锁定", 2);
         await Press(Renumber);
         Check("两屏调色已锁定", 2, PortableCard.Connection.Text.Contains("显示器 1") &&
@@ -85,30 +97,78 @@ public partial class PreviewWindow
         Check("已还原两屏原色", 7, Apply.IsEnabled && Screen(Portable)!.Color == left.Color &&
             Screen(Laptop)!.Color == right.Color && PortableCard.Gamma.Text == "1.04");
 
-        Fault.IsChecked = true;
+        await SetToggle(Fault, true);
         await Press(Apply);
         Check("写入或回读异常，已回滚", 11, !Restore.IsEnabled && Screen(Portable)!.Color == left.Color &&
             Screen(Laptop)!.Color == right.Color && Fault.IsChecked == false);
         await Capture("rollback.png");
 
-        Hdr.IsChecked = true;
+        await SetToggle(Hdr, true);
         await Press(Apply);
         Check("未应用方案", 11, !LaptopCard.ResetTone.IsEnabled && LaptopCard.Gamma.Text == "—");
-        Hdr.IsChecked = false;
+        await SetToggle(Hdr, false);
         await Press(Apply);
         Check("两屏均符合方案", 13);
         await Press(PortableCard.ResetTone);
         Check("未开启调色锁定", 13, PortableCard.State.Text == "已偏离");
-        LockToggle.IsChecked = true;
+        await SetToggle(LockToggle, true);
         Check("仅恢复了左屏调色", 14);
         await Press(Wake);
         Check("已恢复两屏调色", 16);
-        Hdr.IsChecked = true;
+        await SetToggle(Hdr, true);
         Check("右屏暂停调色", 16);
         await Press(Restore);
         Check("右屏待还原", 17, !Apply.IsEnabled && Restore.IsEnabled);
-        Hdr.IsChecked = false;
+        await SetToggle(Hdr, false);
         Check("已还原两屏原色", 18, Screen(Portable)!.Color == left.Color && Screen(Laptop)!.Color == right.Color);
+
+        await Press(PortableCard.Change);
+        Check("尚未应用方案", 18, !LockToggle.IsEnabled);
+        await SetToggle(Hdr, true);
+        Check("尚未应用方案", 18, !LockToggle.IsEnabled);
+        await Press(Apply);
+        Check("未应用方案", 18, Details.Text.Contains("左屏、右屏") && !Restore.IsEnabled);
+        await Capture("blocked.png");
+        await Press(PortableCard.Change);
+        await SetToggle(Hdr, false);
+        Check("尚未应用方案", 18, !Restore.IsEnabled);
+
+        await Press(Apply);
+        Check("两屏均符合方案", 20);
+        await SetToggle(LockToggle, true);
+        Check("两屏调色已锁定", 20);
+        await Press(PortableCard.Change);
+        Check("左屏暂停调色", 20);
+        await Press(Wake);
+        Check("已恢复右屏调色，左屏暂停", 21, !PortableCard.ResetTone.IsEnabled && LaptopCard.Blue.Text == "-18 / -18");
+        await Capture("mixed.png");
+        await Press(PortableCard.Change);
+        await SetToggle(Hdr, true);
+        await Press(Wake);
+        Check("已恢复左屏调色，右屏暂停", 22, !LaptopCard.ResetTone.IsEnabled && PortableCard.Red.Text == "-10 / -10");
+        await SetToggle(LockToggle, false);
+        Check("未开启调色锁定", 22);
+        await SetToggle(Hdr, false);
+        await Press(Restore);
+        Check("已还原两屏原色", 24, Screen(Portable)!.Color == left.Color && Screen(Laptop)!.Color == right.Color);
+
+        // Short off-screen layout only. Real cross-monitor DPI transitions need hardware.
+        var shortSize = new Size(size.Width, 520);
+        Surface.Measure(shortSize);
+        Surface.Arrange(new Rect(shortSize));
+        Surface.UpdateLayout();
+        Viewport.ScrollToEnd();
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Surface.UpdateLayout();
+        var bottom = Details.TranslatePoint(new Point(0, Details.ActualHeight), Viewport);
+        Check("已还原两屏原色", 24, Viewport.VerticalOffset > 0 && bottom.Y >= Details.ActualHeight &&
+            bottom.Y <= Viewport.ViewportHeight);
+        Viewport.ScrollToTop();
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Surface.UpdateLayout();
+        var top = LockToggle.TranslatePoint(new Point(), Viewport);
+        Check("已还原两屏原色", 24, Viewport.VerticalOffset == 0 && top.Y >= 0 &&
+            top.Y + LockToggle.ActualHeight <= Viewport.ViewportHeight);
         return checks;
     }
 }

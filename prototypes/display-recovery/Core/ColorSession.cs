@@ -1,7 +1,7 @@
 namespace Mica.Displays;
 
 public enum Mode { Idle, Applied, Restoring }
-public enum Result { NotApplied, Applied, Unlocked, Checked, Restored, RolledBack, RestorePending }
+public enum Result { Idle, NotApplied, Applied, Unlocked, Checked, Restored, RolledBack, RestorePending }
 public record Report(Result Result, IReadOnlyList<string> Changed, IReadOnlyList<string> Waiting);
 
 // A synchronous, single-owner session. Original curves survive renumbering, unplug,
@@ -13,11 +13,13 @@ public sealed class ColorSession(IColorOutput output)
     public bool Locked { get; private set; }
     public bool Pending(string key) => Mode == Mode.Restoring && originals.ContainsKey(key);
 
-    private Display? Find(string key)
+    private static Display? Find(IReadOnlyList<Display> screens, string key)
     {
-        var matches = output.Snapshot().Where(d => d.Key == key).Take(2).ToArray();
+        var matches = screens.Where(d => d.Key == key).Take(2).ToArray();
         return matches is [var screen] && screen.CanAdjust ? screen : null;
     }
+
+    private Display? Find(string key) => Find(output.Snapshot(), key);
 
     private bool Confirm(Display before, Tone expected)
     {
@@ -32,13 +34,18 @@ public sealed class ColorSession(IColorOutput output)
 
         // Resolve both devices before touching either. A failed write can leave a changed
         // value even when readback fails, so record the original before attempting it.
+        var snapshot = output.Snapshot();
         var ready = new List<Display>();
+        var missing = new List<string>();
         foreach (string key in Library.Targets.Keys)
         {
-            if (Find(key) is not { } screen)
-                return new(Result.NotApplied, [], [key]);
-            ready.Add(screen);
+            if (Find(snapshot, key) is { } screen)
+                ready.Add(screen);
+            else
+                missing.Add(key);
         }
+        if (missing.Count != 0)
+            return new(Result.NotApplied, [], missing);
 
         var changed = new List<string>();
         foreach (Display screen in ready)
@@ -76,6 +83,8 @@ public sealed class ColorSession(IColorOutput output)
     // The owner calls this after a simulated topology, scale, wake or reset event.
     public Report Observe()
     {
+        if (Mode == Mode.Idle)
+            return new(Result.Idle, [], []);
         if (Mode == Mode.Restoring)
             return RestoreCore(rollback: false);
         if (!Locked)
