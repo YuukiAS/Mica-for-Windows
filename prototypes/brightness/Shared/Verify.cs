@@ -58,7 +58,7 @@ public sealed partial class Panel
         HideRequested += () => dismissed = true;
         await ClickAsync(Dismiss);
         if (!dismissed || Placement.IsVisible(handle))
-            throw new InvalidOperationException("Dismiss button did not request a hidden window.");
+            throw new InvalidOperationException("Dismiss event missing or the offscreen window became visible.");
         Expect(75, 19, false);
 
         Linked = true;
@@ -75,6 +75,49 @@ public sealed partial class Panel
             Viewport.ExtentHeight > Viewport.ViewportHeight + 1)
             throw new InvalidOperationException(
                 $"Clipped panel {ActualWidth}x{ActualHeight}, content {Viewport.ExtentHeight}/{Viewport.ViewportHeight}.");
+
+#if WPF
+        if (Dismiss.BorderThickness != default || Quit.BorderThickness != default)
+            throw new InvalidOperationException("Transparent flyout buttons should have no border.");
+
+        foreach (var slider in new[] { Laptop, Portable })
+        {
+            var track = slider.Template.FindName("PART_Track", slider) as System.Windows.Controls.Primitives.Track;
+            if (track is null || track.DecreaseRepeatButton.ActualWidth <= 0 ||
+                track.IncreaseRepeatButton.ActualWidth <= 0 ||
+                track.DecreaseRepeatButton.Background is not System.Windows.Media.SolidColorBrush fill ||
+                fill.Color != System.Windows.Media.Color.FromRgb(7, 95, 198) ||
+                track.IncreaseRepeatButton.Background == track.DecreaseRepeatButton.Background)
+                throw new InvalidOperationException(
+                    $"Expected a split WPF slider with the Mica accent. Widths: " +
+                    $"{track?.DecreaseRepeatButton.ActualWidth}, {track?.IncreaseRepeatButton.ActualWidth}.");
+            double filled = track.DecreaseRepeatButton.ActualWidth;
+            double available = track.ActualWidth - track.Thumb.ActualWidth;
+            if (Math.Abs(filled - available * slider.Value / 100) > 1)
+                throw new InvalidOperationException($"Track fill {filled} does not match {slider.Value}%.");
+        }
+#endif
+
+        var toggle = new TrayToggle();
+        if (toggle.Click(false, 0) != TrayAction.Show ||
+            toggle.Click(true, 10) != TrayAction.Hide ||
+            toggle.Click(false, 11) != TrayAction.Ignore ||
+            toggle.Click(false, 260) != TrayAction.Show)
+            throw new InvalidOperationException("Tray click must toggle the visible flyout.");
+        toggle.Deactivated(500);
+        if (toggle.Click(false, 500) != TrayAction.Ignore ||
+            toggle.Click(false, 749) != TrayAction.Ignore ||
+            toggle.Click(false, 750) != TrayAction.Show)
+            throw new InvalidOperationException("Unexpected handling of deactivation before icon selection.");
+
+        var fallback = Placement.Near(new Point(500, 800), new Rectangle(0, 0, 1000, 800), 0);
+        if (Placement.WindowScale(0) != 1.0 || fallback.Size != new Size(Placement.Width, Placement.Height))
+            throw new InvalidOperationException("Zero DPI should map to a 96 DPI window.");
+
+        var desktop = new Rectangle(-2560, 0, 2560, 1490);
+        var framed = Placement.Near(new Point(-1, 1500), desktop, 192, new SizeF(14, 7));
+        if (!desktop.Contains(framed) || framed.Size != new Size(764, 738))
+            throw new InvalidOperationException($"Frame should scale with the content: {framed}.");
 
         foreach (var dpi in new uint[] { 192, 216, 240 })
         foreach (var screen in new[] { new Rectangle(-2560, 0, 2560, 1490),
@@ -110,7 +153,7 @@ internal static class Probe
         try
         {
             await test();
-            file.WriteLine("PASS | 11 native control states | 18 placement cases | no tray or monitor writes");
+            file.WriteLine("PASS | 11 native control states | window settings | 7 tray decisions | 19 placements | DPI fallback | no tray or monitor writes");
             return 0;
         }
         catch (Exception error)

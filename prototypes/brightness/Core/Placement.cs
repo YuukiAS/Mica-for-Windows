@@ -13,13 +13,20 @@ public static class Placement
     public const int Width = 368;
     public const int Height = 362;
 
+    // The native frame occupies space outside the XAML content. Its thickness is measured
+    // in logical units on the current monitor, then scaled with the panel for the target.
+    public static Size OuterSize(double scale, SizeF frame) => new(
+        (int)Math.Round((Width + frame.Width) * scale, MidpointRounding.AwayFromZero),
+        (int)Math.Round((Height + frame.Height) * scale, MidpointRounding.AwayFromZero));
+
     // Work area, pointer and native window bounds all use virtual-desktop pixels.
-    public static Rectangle Near(Point anchor, Rectangle work, uint dpi)
+    public static Rectangle Near(Point anchor, Rectangle work, uint dpi, SizeF frame = default)
     {
-        int Scale(int dip) => (int)Math.Round(dip * (dpi / 96.0));
-        int pad = Math.Min(Scale(8), (Math.Min(work.Width, work.Height) - 1) / 2);
-        int width = Math.Min(Scale(Width), work.Width - 2 * pad);
-        int height = Math.Min(Scale(Height), work.Height - 2 * pad);
+        double scale = ScaleFor(dpi);
+        Size outer = OuterSize(scale, frame);
+        int pad = Math.Min((int)Math.Round(8 * scale), (Math.Min(work.Width, work.Height) - 1) / 2);
+        int width = Math.Min(outer.Width, work.Width - 2 * pad);
+        int height = Math.Min(outer.Height, work.Height - 2 * pad);
         int x = Math.Clamp(anchor.X - width / 2, work.Left + pad, work.Right - pad - width);
         int y = anchor.Y - pad - height;
         if (y < work.Top + pad)
@@ -28,7 +35,7 @@ public static class Placement
         return new(x, y, width, height);
     }
 
-    public static unsafe Rectangle AtPointer()
+    public static unsafe Rectangle AtPointer(SizeF frame)
     {
         if (!PInvoke.GetCursorPos(out var pointer))
             throw new System.ComponentModel.Win32Exception();
@@ -41,16 +48,18 @@ public static class Placement
         if (PInvoke.GetDpiForMonitor(monitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, out var dpi, out _).Failed)
             dpi = 96;
         var r = info.rcWork;
-        return Near(pointer, Rectangle.FromLTRB(r.left, r.top, r.right, r.bottom), dpi);
+        return Near(pointer, Rectangle.FromLTRB(r.left, r.top, r.right, r.bottom), dpi, frame);
     }
 
     public static bool IsVisible(nint hwnd) => PInvoke.IsWindowVisible(new HWND(hwnd));
 
-    public static double WindowScale(nint hwnd) => PInvoke.GetDpiForWindow(new HWND(hwnd)) / 96.0;
+    private static double ScaleFor(uint dpi) => dpi == 0 ? 1.0 : dpi / 96.0;
 
-    public static void Move(nint hwnd)
+    public static double WindowScale(nint hwnd) => ScaleFor(PInvoke.GetDpiForWindow(new HWND(hwnd)));
+
+    public static void Move(nint hwnd, SizeF frame = default)
     {
-        var r = AtPointer();
+        var r = AtPointer(frame);
         if (!PInvoke.SetWindowPos(new HWND(hwnd), default, r.X, r.Y, r.Width, r.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER))
             throw new System.ComponentModel.Win32Exception();

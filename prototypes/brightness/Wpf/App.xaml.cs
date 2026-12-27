@@ -11,6 +11,7 @@ namespace Mica.Brightness;
 public partial class App : Application
 {
     private TaskbarIcon? tray;
+    private readonly TrayToggle toggle = new();
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -22,6 +23,8 @@ public partial class App : Application
             {
                 var window = CreateWindow(out var panel);
                 var handle = new WindowInteropHelper(window).EnsureHandle();
+                if (!window.Topmost || window.ShowInTaskbar)
+                    throw new InvalidOperationException("Expected topmost WPF flyout outside the taskbar.");
                 var size = new Size(Placement.Width, Placement.Height);
                 panel.Measure(size);
                 panel.Arrange(new Rect(size));
@@ -43,8 +46,16 @@ public partial class App : Application
 
         var popup = CreateWindow(out var controls);
         var handle = new WindowInteropHelper(popup).EnsureHandle();
-        var open = new OpenCommand(() =>
+        var click = new TrayCommand(() =>
         {
+            switch (toggle.Click(popup.IsVisible, Environment.TickCount64))
+            {
+                case TrayAction.Hide:
+                    popup.Hide();
+                    return;
+                case TrayAction.Ignore:
+                    return;
+            }
             Placement.Move(handle);
             popup.Show();
             popup.Activate();
@@ -55,8 +66,8 @@ public partial class App : Application
             ToolTipText = "Mica · 屏幕亮度模拟 (WPF)",
             IconSource = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Mica.ico"))),
             NoLeftClickDelay = true,
-            LeftClickCommand = open,
-            RightClickCommand = open
+            LeftClickCommand = click,
+            RightClickCommand = click
         };
         tray.ForceCreate(enablesEfficiencyMode: false);
     }
@@ -69,6 +80,7 @@ public partial class App : Application
             Title = "Mica · 屏幕亮度模拟 (WPF)",
             Content = panel,
             ShowInTaskbar = false,
+            Topmost = true,
             Width = Placement.Width,
             Height = Placement.Height,
             WindowStyle = WindowStyle.None,
@@ -87,7 +99,10 @@ public partial class App : Application
         window.Deactivated += (_, _) =>
         {
             if (window.IsVisible)
+            {
+                toggle.Deactivated(Environment.TickCount64);
                 window.Hide();
+            }
         };
         panel.HideRequested += window.Hide;
         panel.QuitRequested += () => Shutdown();
@@ -105,10 +120,10 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    private sealed class OpenCommand(Action show) : ICommand
+    private sealed class TrayCommand(Action click) : ICommand
     {
         public event EventHandler? CanExecuteChanged { add { } remove { } }
         public bool CanExecute(object? parameter) => true;
-        public void Execute(object? parameter) => show();
+        public void Execute(object? parameter) => click();
     }
 }

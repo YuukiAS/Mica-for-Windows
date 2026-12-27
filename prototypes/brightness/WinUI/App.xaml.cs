@@ -15,6 +15,7 @@ public partial class App : Application
 {
     private Window? popup;
     private TrayIcon? tray;
+    private readonly TrayToggle toggle = new();
 
     public App() => InitializeComponent();
 
@@ -26,11 +27,14 @@ public partial class App : Application
             Environment.ExitCode = await Probe.Run(output, async () =>
             {
                 popup = CreateWindow(out var panel);
+                var presenter = (OverlappedPresenter)popup.AppWindow.Presenter;
+                if (!presenter.IsAlwaysOnTop || !presenter.HasBorder || presenter.HasTitleBar)
+                    throw new InvalidOperationException("Expected topmost WinUI frame without a title bar.");
                 // Before the first layout XamlRoot can still be null on an unshown window.
                 var handle = WinRT.Interop.WindowNative.GetWindowHandle(popup);
                 var scale = Placement.WindowScale(handle);
-                popup.AppWindow.ResizeClient(new SizeInt32((int)Math.Ceiling(Placement.Width * scale),
-                    (int)Math.Ceiling(Placement.Height * scale)));
+                var outer = Placement.OuterSize(scale, Frame(popup, scale));
+                popup.AppWindow.Resize(new SizeInt32(outer.Width, outer.Height));
                 var size = new Windows.Foundation.Size(Placement.Width, Placement.Height);
                 panel.Measure(size);
                 panel.Arrange(new Windows.Foundation.Rect(default, size));
@@ -45,18 +49,37 @@ public partial class App : Application
         }
 
         popup = CreateWindow(out var controls);
-        void Open(TrayIcon _, TrayIconEventArgs args)
+        void Click(TrayIcon _, TrayIconEventArgs args)
         {
-            Placement.Move(WinRT.Interop.WindowNative.GetWindowHandle(popup));
+            switch (toggle.Click(popup.AppWindow.IsVisible, Environment.TickCount64))
+            {
+                case TrayAction.Hide:
+                    popup.AppWindow.Hide();
+                    return;
+                case TrayAction.Ignore:
+                    return;
+            }
+            var handle = WinRT.Interop.WindowNative.GetWindowHandle(popup);
+            Placement.Move(handle, Frame(popup, Placement.WindowScale(handle)));
             popup.Activate();
             controls.FocusBrightness();
         }
 
         tray = new TrayIcon(1u, Path.Combine(AppContext.BaseDirectory, "Mica.ico"),
             "Mica · 屏幕亮度模拟 (WinUI)");
-        tray.Selected += Open;
-        tray.ContextMenu += Open;
+        tray.Selected += Click;
+        tray.ContextMenu += Click;
         tray.IsVisible = true;
+    }
+
+    private static System.Drawing.SizeF Frame(Window window, double scale)
+    {
+        // ResizeClient assumes a caption even for our border-only presenter. Measure the
+        // actual non-client area instead of hardcoding it for one Windows theme or DPI.
+        var size = window.AppWindow.Size;
+        var client = window.AppWindow.ClientSize;
+        return new((float)(Math.Max(0, size.Width - client.Width) / scale),
+            (float)(Math.Max(0, size.Height - client.Height) / scale));
     }
 
     private Window CreateWindow(out Panel panel)
@@ -66,7 +89,8 @@ public partial class App : Application
         window.AppWindow.IsShownInSwitchers = false;
         var presenter = (OverlappedPresenter)window.AppWindow.Presenter;
         presenter.IsResizable = presenter.IsMaximizable = presenter.IsMinimizable = false;
-        presenter.SetBorderAndTitleBar(false, false);
+        presenter.SetBorderAndTitleBar(true, false);
+        presenter.IsAlwaysOnTop = true;
         panel.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) =>
         {
             if (args.Key != VirtualKey.Escape)
@@ -77,7 +101,10 @@ public partial class App : Application
         window.Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated && window.AppWindow.IsVisible)
+            {
+                toggle.Deactivated(Environment.TickCount64);
                 window.AppWindow.Hide();
+            }
         };
         panel.HideRequested += window.AppWindow.Hide;
         panel.QuitRequested += window.Close;
