@@ -1,40 +1,127 @@
 <UserControl x:Class="Mica.Brightness.Panel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
-  <Border Background="#EDF3FA" CornerRadius="12" BorderBrush="#CDDAEB" BorderThickness="1">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" Foreground="#172435"
+             SnapsToDevicePixels="True" TextOptions.TextRenderingMode="Grayscale">
+  <UserControl.Resources>
+    <Style x:Key="PanelAction" TargetType="Button">
+      <EventSetter Event="Click" Handler="ShowComingSoon"/>
+      <Setter Property="Foreground" Value="#075FC6"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="5,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Hit" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Hit" Property="Background" Value="#10075FC6"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Hit" Property="Background" Value="#20075FC6"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Hit" Property="BorderBrush" Value="#075FC6"/>
+                <Setter TargetName="Hit" Property="BorderThickness" Value="1"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Chevron" TargetType="Path">
+      <Setter Property="Width" Value="15"/>
+      <Setter Property="Height" Value="15"/>
+      <Setter Property="Stroke" Value="#075FC6"/>
+      <Setter Property="Data" Value="M5.5,3.5 L9.5,7.5 5.5,11.5"/>
+    </Style>
+  </UserControl.Resources>
+  <Border Background="#EDF3FA" CornerRadius="12" BorderBrush="#DADDE0" BorderThickness="1">
     <ScrollViewer x:Name="Viewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <StackPanel Margin="16,14">
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBlock Text="屏幕亮度" FontSize="20" Foreground="#172435" FontWeight="SemiBold"
+      <StackPanel x:Name="Body" VerticalAlignment="Top">
+        <Grid Margin="23,0" Height="81">
+          <TextBlock Text="屏幕亮度" FontSize="20.55" Foreground="#172435" FontWeight="Medium"
                      VerticalAlignment="Center"/>
-          <Border Grid.Column="1" Background="#DDEBFF" CornerRadius="6"
-                  Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0">
-            <TextBlock x:Name="Status" Text="正在读取亮度" FontSize="12" Foreground="#075FC6"/>
-          </Border>
-          <ui:Button x:Name="Dismiss" Grid.Column="2" AutomationProperties.Name="收起面板"
-                     Appearance="Transparent" BorderThickness="0" Width="32" Height="32" Padding="0">
-            <Path Data="M 1,1 L 7,7 L 13,1" Stroke="#526175" StrokeThickness="1.6"/>
-          </ui:Button>
+          <Button x:Name="Identify" Style="{StaticResource PanelAction}" HorizontalAlignment="Right"
+                  AutomationProperties.Name="识别屏幕">
+            <StackPanel Orientation="Horizontal">
+              <Path Stroke="#075FC6" Width="17" Height="17" StrokeThickness="1.2" Margin="0,0,7,0"
+                    Data="M2,6 V4 Q2,2 4,2 H6 M11,2 H13 Q15,2 15,4 V6 M15,11 V13 Q15,15 13,15 H11 M6,15 H4 Q2,15 2,13 V11 M6,8.5 H11"/>
+              <TextBlock Text="识别屏幕" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
         </Grid>
-        <StackPanel x:Name="Cards" Margin="0,6,0,0"/>
-        <Grid Margin="4,8,4,8">
-          <TextBlock x:Name="LinkLabel" Text="联动两块屏幕" FontSize="14" Foreground="#172435"
-                     VerticalAlignment="Center"/>
-          <ui:ToggleSwitch x:Name="Link" HorizontalAlignment="Right" MinWidth="0" MinHeight="40"
-                        AutomationProperties.Name="联动两块屏幕" OffContent="" OnContent=""/>
+        <Border Margin="23,0" Padding="16,12" Background="#FCFCFC" BorderBrush="#DADDE0"
+                BorderThickness="1" CornerRadius="12">
+          <StackPanel>
+            <StackPanel x:Name="Cards"/>
+            <TextBlock x:Name="Status" Foreground="#526175" Text="正在读取亮度" HorizontalAlignment="Center"/>
+            <Grid x:Name="LinkRow" Visibility="Collapsed" Height="40">
+              <TextBlock x:Name="LinkLabel" VerticalAlignment="Center"/>
+              <ui:ToggleSwitch x:Name="Link" HorizontalAlignment="Right" MinWidth="0"
+                               AutomationProperties.LabeledBy="{Binding ElementName=LinkLabel}" OffContent="" OnContent=""/>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Grid Margin="23,0" Height="60">
+          <!-- MW-004, I1 / Compact (15:92), in the original 21-unit coordinate space. -->
+          <Canvas Width="21" Height="21" HorizontalAlignment="Left">
+            <Path Data="M1.3125 5.25L6.5625 1.96875L10.5 6.5625L14.4375 1.96875L19.6875 5.25V15.75L14.4375 19.0312V9.1875L10.5 14.4375L6.5625 9.1875V19.0312L1.3125 15.75V5.25Z">
+              <Path.Fill>
+                <LinearGradientBrush MappingMode="Absolute" StartPoint="1.3125,1.96875" EndPoint="16.5087,20.1522">
+                  <GradientStop Color="#20DBC6" Offset="0"/>
+                  <GradientStop Color="#1387DB" Offset="0.5"/>
+                  <GradientStop Color="#3347BA" Offset="1"/>
+                </LinearGradientBrush>
+              </Path.Fill>
+            </Path>
+            <Path Data="M1.3125 5.25L6.5625 1.96875L10.5 6.5625L6.5625 9.1875L1.3125 5.25Z">
+              <Path.Fill>
+                <LinearGradientBrush MappingMode="Absolute" StartPoint="1.3125,1.96875" EndPoint="7.47195,10.6791">
+                  <GradientStop Color="#20DBC6" Offset="0"/>
+                  <GradientStop Color="#1387DB" Offset="0.5"/>
+                  <GradientStop Color="#3347BA" Offset="1"/>
+                </LinearGradientBrush>
+              </Path.Fill>
+            </Path>
+            <Path Data="M10.5 6.5625L14.4375 1.96875L19.6875 5.25L14.4375 9.1875L10.5 14.4375V6.5625Z">
+              <Path.Fill>
+                <LinearGradientBrush MappingMode="Absolute" StartPoint="10.5,1.96875" EndPoint="21.5622,11.0255">
+                  <GradientStop Color="#67F1EB" Offset="0"/>
+                  <GradientStop Color="#516FE5" Offset="0.5"/>
+                  <GradientStop Color="#6734B9" Offset="1"/>
+                </LinearGradientBrush>
+              </Path.Fill>
+            </Path>
+            <Path Data="M14.4375 9.1875L19.6875 5.25V15.75L14.4375 19.0312V9.1875Z">
+              <Path.Fill>
+                <LinearGradientBrush MappingMode="Absolute" StartPoint="14.4375,5.25" EndPoint="23.3916,9.04008">
+                  <GradientStop Color="#20DBC6" Offset="0"/>
+                  <GradientStop Color="#1387DB" Offset="0.5"/>
+                  <GradientStop Color="#3347BA" Offset="1"/>
+                </LinearGradientBrush>
+              </Path.Fill>
+            </Path>
+          </Canvas>
+          <TextBlock Text="显示调节" Foreground="#526175" Margin="31,0,0,0" VerticalAlignment="Center"/>
+          <Button x:Name="Presets" Style="{StaticResource PanelAction}" HorizontalAlignment="Right"
+                  AutomationProperties.Name="查看预设">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="查看预设" Margin="0,0,7,0"/>
+              <Path Style="{StaticResource Chevron}"/>
+            </StackPanel>
+          </Button>
         </Grid>
-        <Border BorderBrush="#CDDAEB" BorderThickness="0,1,0,0" Padding="0,12,0,0">
-          <Grid>
-            <ui:Button x:Name="Reset" Content="恢复图书馆日常" HorizontalAlignment="Left"
-                       Foreground="#075FC6"  Height="34" Padding="14,0"/>
-            <ui:Button x:Name="Quit" Content="退出" HorizontalAlignment="Right"
-                       Foreground="#526175" Appearance="Transparent" BorderThickness="0" Height="34" Padding="12,0"/>
-          </Grid>
+        <Border Height="86" Background="#E0EAF4" BorderBrush="#DADDE0" BorderThickness="0,1,0,0"
+                CornerRadius="0,0,11,11" Padding="23,0">
+          <TextBlock x:Name="Feedback" FontWeight="Medium" VerticalAlignment="Center" Foreground="#172435"
+                     AutomationProperties.LiveSetting="Polite" Text="软件调暗不会更改硬件背光"/>
         </Border>
       </StackPanel>
     </ScrollViewer>

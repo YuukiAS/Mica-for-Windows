@@ -46,14 +46,14 @@ public class PanelTests
                 {
                     // A real App posts OnStartup to the dispatcher and would signal or
                     // register a tray instance. Only load the controls in this test host.
-                    var host = new System.Windows.Application();
+                    var host = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
                     host.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ThemesDictionary());
                     host.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ControlsDictionary());
                     var backend = new FakeDisplays();
                     var panel = new Panel(backend);
                     panel.Refresh();
                     await WaitFor(() => panel.Cards.Children.Count == 3);
-                    var rows = panel.Cards.Children.Cast<DisplayCard>().ToArray();
+                    var rows = panel.Cards.Children.Cast<DisplayCard>().OrderBy(r => r.Device.Id).ToArray();
                     Assert.False(rows[2].Level.IsEnabled);
                     Assert.Equal("—", rows[2].Percent.Text);
                     Assert.False(panel.Link.IsChecked);
@@ -80,10 +80,8 @@ public class PanelTests
                     Assert.Equal("55%", remaining.Percent.Text);
                     Assert.False(panel.Link.IsEnabled);
                     Assert.Equal(new[] { "a", "a", "b", "b" }, backend.Writes);
-                    bool quit = false;
-                    panel.QuitRequested += () => quit = true;
-                    panel.Quit.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                    Assert.True(quit);
+                    Assert.Equal(System.Windows.Visibility.Collapsed, panel.LinkRow.Visibility);
+                    await VerifyTrayActions();
                     await VerifyConcurrentChanges();
                     if (Environment.GetEnvironmentVariable("MICA_NATIVE_SHOTS") is { Length: > 0 } directory)
                         await NativeProbe.CaptureAsync(directory);
@@ -99,13 +97,60 @@ public class PanelTests
         await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
     }
 
+    private static async Task VerifyTrayActions()
+    {
+        var backend = new FakeDisplays
+        {
+            Screens =
+            [
+                new("internal", "ThinkPad E16", true, 68),
+                new("external", "18 英寸便携屏", false, null, "DDC/CI 亮度不可读")
+            ]
+        };
+        var panel = new Panel(backend);
+        panel.Refresh();
+        await WaitFor(() => panel.Cards.IsEnabled);
+        var external = (DisplayCard)panel.Cards.Children[0];
+        Assert.Equal("不支持 DDC/CI，背光不可调", external.Details.Text);
+        Assert.Equal(System.Windows.Visibility.Collapsed, external.AdjustmentRow.Visibility);
+        Assert.Equal(System.Windows.Visibility.Visible, external.Dim.Visibility);
+        Assert.Equal(System.Windows.Visibility.Collapsed, panel.LinkRow.Visibility);
+        Assert.Equal("软件调暗不会更改硬件背光", panel.Feedback.Text);
+        panel.Measure(new System.Windows.Size(Placement.Width, double.PositiveInfinity));
+        Assert.Equal(Placement.Height, panel.DesiredSize.Height);
+        if (Environment.GetEnvironmentVariable("MICA_MW004_SHOTS") is { Length: > 0 } directory)
+        {
+            // Closing a WPF host suspends layout on its descendants. Keep the
+            // panel used for topology assertions independent of that host.
+            var preview = new Panel(backend);
+            preview.Refresh();
+            await WaitFor(() => preview.Cards.IsEnabled);
+            await NativeProbe.CaptureFixtureAsync(preview, directory);
+        }
+        foreach (var button in new[] { panel.Identify, external.Color, external.Dim, panel.Presets })
+        {
+            panel.Feedback.Text = "";
+            button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("即将推出", panel.Feedback.Text);
+        }
+        Assert.Empty(backend.Writes);
+        backend.Screens = [backend.Screens[1]];
+        panel.Refresh();
+        await WaitFor(() => panel.Cards.IsEnabled);
+        var frame = new System.Windows.Size(Placement.Width, Placement.Height);
+        panel.Measure(frame);
+        panel.Arrange(new System.Windows.Rect(frame));
+        Assert.Equal(385, panel.Body.ActualHeight + 2);
+        Assert.Equal(System.Windows.Visibility.Collapsed, panel.LinkRow.Visibility);
+    }
+
     private static async Task VerifyConcurrentChanges()
     {
         var backend = new FakeDisplays();
         var panel = new Panel(backend);
         panel.Refresh();
         await WaitFor(() => panel.Cards.Children.Count == 3);
-        var rows = panel.Cards.Children.Cast<DisplayCard>().ToArray();
+        var rows = panel.Cards.Children.Cast<DisplayCard>().OrderBy(r => r.Device.Id).ToArray();
         using var release = new ManualResetEventSlim();
         backend.Intercept = id =>
         {

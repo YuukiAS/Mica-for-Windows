@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Mica.Displays;
 
 namespace Mica.Brightness;
@@ -8,8 +10,10 @@ public partial class Panel : UserControl
     private readonly IDisplayBackend backend;
     private readonly BrightnessGroup group = new();
     private readonly Dictionary<string, int> pending = [];
+    private readonly DispatcherTimer feedbackTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private IEnumerable<DisplayCard> Rows => Cards.Children.Cast<DisplayCard>();
-    private Display[] Devices => Rows.Select(row => row.Device).ToArray();
+    // Keep the existing internal-first write order independent of visual order.
+    private Display[] Devices => Rows.Select(row => row.Device).OrderByDescending(d => d.Internal).ToArray();
     private bool running, refreshRequested;
     private int generation;
 
@@ -17,20 +21,24 @@ public partial class Panel : UserControl
     {
         this.backend = backend;
         InitializeComponent();
-        Link.IsEnabled = Reset.IsEnabled = false;
+        Link.IsEnabled = false;
         Link.Checked += (_, _) => group.Link(Devices);
         Link.Unchecked += (_, _) => group.Unlink();
-        Reset.Click += (_, _) =>
+        string hint = Feedback.Text;
+        feedbackTimer.Tick += (_, _) =>
         {
-            Link.IsChecked = false;
-            Enqueue(BrightnessGroup.LibraryPreset(Devices));
+            feedbackTimer.Stop();
+            Feedback.Text = hint;
         };
-        Dismiss.Click += (_, _) => HideRequested?.Invoke();
-        Quit.Click += (_, _) => QuitRequested?.Invoke();
     }
 
-    internal event Action? HideRequested;
-    internal event Action? QuitRequested;
+    private void ShowComingSoon(object sender, RoutedEventArgs e)
+    {
+        Feedback.Text = "即将推出";
+        Feedback.BringIntoView();
+        feedbackTimer.Stop();
+        feedbackTimer.Start();
+    }
 
     internal void TopologyChanged()
     {
@@ -46,7 +54,8 @@ public partial class Panel : UserControl
     {
         refreshRequested = true;
         Status.Text = "正在读取亮度";
-        Cards.IsEnabled = Link.IsEnabled = Reset.IsEnabled = false;
+        Status.Visibility = Cards.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Cards.IsEnabled = Link.IsEnabled = false;
         ProcessQueue();
     }
 
@@ -54,7 +63,7 @@ public partial class Panel : UserControl
     {
         foreach (var change in plan)
             pending[change.Id] = change.Percent;
-        Link.IsEnabled = Reset.IsEnabled = false;
+        Link.IsEnabled = false;
         ProcessQueue();
     }
 
@@ -86,6 +95,7 @@ public partial class Panel : UserControl
                             Link.IsChecked = false;
                             Cards.Children.Clear();
                             Status.Text = "请重新打开面板";
+                            Status.Visibility = Visibility.Visible;
                         }
                     }
                     continue;
@@ -145,12 +155,14 @@ public partial class Panel : UserControl
     private void Populate(IReadOnlyList<Display> displays)
     {
         Cards.Children.Clear();
-        foreach (var display in displays.OrderByDescending(d => d.Internal).ThenBy(d => d.Id))
+        foreach (var display in displays.OrderBy(d => d.Internal).ThenBy(d => d.Id))
         {
             var card = new DisplayCard(display, (id, value) => Enqueue(group.Plan(Devices, id, value)));
+            card.Divider.Visibility = Cards.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             Cards.Children.Add(card);
         }
-        Status.Text = displays.Count == 0 ? "未检测到屏幕" : $"{displays.Count} 块屏幕";
+        Status.Text = "未检测到屏幕";
+        Status.Visibility = displays.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Cards.IsEnabled = true;
         if (Link.IsChecked == true)
             group.Link(displays);
@@ -162,9 +174,9 @@ public partial class Panel : UserControl
         var displays = Devices;
         int count = displays.Count(d => d.CanAdjust);
         Link.IsEnabled = count > 1;
+        LinkRow.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (!Link.IsEnabled)
             Link.IsChecked = false;
         LinkLabel.Text = count > 2 ? $"联动 {count} 块屏幕" : "联动两块屏幕";
-        Reset.IsEnabled = BrightnessGroup.LibraryPreset(displays).Length == 2;
     }
 }

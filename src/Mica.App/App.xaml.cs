@@ -53,14 +53,25 @@ public partial class App : Application
 
         var window = CreateWindow();
         var handle = new WindowInteropHelper(window).EnsureHandle();
+        System.Drawing.Rectangle bounds = default;
+        void FitContent()
+        {
+            if (bounds.IsEmpty)
+                return;
+            double height = panel!.Body.ActualHeight + 2; // Outer border
+            Placement.Move(handle, bounds, height);
+        }
+        panel!.Body.SizeChanged += (_, _) => FitContent();
         void ShowPanel()
         {
             if (Dispatcher.HasShutdownStarted)
                 return;
-            Placement.Move(handle);
+            bounds = Placement.AtPointer(default);
+            Placement.Move(handle, bounds, Placement.Height);
             window.Show();
             window.Activate();
-            panel!.Refresh();
+            FitContent();
+            panel.Refresh();
         }
 
         var click = new TrayCommand(() =>
@@ -105,6 +116,7 @@ public partial class App : Application
         var window = new Window
         {
             Title = "Mica · 屏幕亮度",
+            Style = null, // The themed window minimum size exceeds the tray frame.
             Content = panel,
             ShowInTaskbar = false,
             Topmost = true,
@@ -131,8 +143,6 @@ public partial class App : Application
                 window.Hide();
             }
         };
-        panel.HideRequested += window.Hide;
-        panel.QuitRequested += () => Shutdown();
         window.Closed += (_, _) =>
         {
             if (tray != null)
