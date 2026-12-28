@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Core/Mica.Brightness.csproj" />
+  <Project Path="Wpf/Mica.Wpf.csproj" />
+  <Project Path="WinUI/Mica.WinUI.csproj" />
+</Solution>

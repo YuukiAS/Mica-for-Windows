@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Mica.App/Mica.App.csproj" />
+  <Project Path="Mica.Displays/Mica.Displays.csproj" />
+  <Project Path="Mica.Displays.Tests/Mica.Displays.Tests.csproj" />
+</Solution>
