@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup Condition="'$(UseWPF)' == 'true'">
+    <DefineConstants>$(DefineConstants);WPF</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OutputType)' == 'WinExe'">
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename).cs"/>
+    <Content Include="../Mica.ico" Link="Mica.ico" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>
