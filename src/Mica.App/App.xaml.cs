@@ -1,0 +1,164 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using H.NotifyIcon;
+using Microsoft.Win32;
+using Mica.Displays;
+
+namespace Mica.Brightness;
+
+public partial class App : Application
+{
+    private readonly TrayToggle toggle = new();
+    private TaskbarIcon? tray;
+    private Mutex? instance;
+    private EventWaitHandle? activate;
+    private RegisteredWaitHandle? listener;
+    private Panel? panel;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        if (e.Args is ["--startup-on"] or ["--startup-off"])
+        {
+            bool enable = e.Args[0] == "--startup-on";
+            try
+            {
+                if (enable)
+                    StartupEntry.Enable();
+                else
+                    StartupEntry.Disable();
+                Shutdown(StartupEntry.Enabled == enable ? 0 : 1);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Shutdown(1);
+            }
+            return;
+        }
+
+        // Create the event first. A second launch during initialization is queued.
+        var scope = new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = true };
+        activate = new EventWaitHandle(false, EventResetMode.AutoReset, "YuukiAS.Mica.Show", scope);
+        instance = new Mutex(false, "YuukiAS.Mica.Tray", scope, out bool first);
+        if (!first)
+        {
+            activate.Set();
+            Shutdown();
+            return;
+        }
+
+        var window = CreateWindow();
+        var handle = new WindowInteropHelper(window).EnsureHandle();
+        void ShowPanel()
+        {
+            if (Dispatcher.HasShutdownStarted)
+                return;
+            Placement.Move(handle);
+            window.Show();
+            window.Activate();
+            panel!.Refresh();
+        }
+
+        var click = new TrayCommand(() =>
+        {
+            switch (toggle.Click(window.IsVisible, Environment.TickCount64))
+            {
+                case TrayAction.Hide:
+                    window.Hide();
+                    break;
+                case TrayAction.Show:
+                    ShowPanel();
+                    break;
+            }
+        });
+        tray = new TaskbarIcon
+        {
+            ToolTipText = "Mica · 屏幕亮度",
+            IconSource = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Mica.ico"))),
+            NoLeftClickDelay = true,
+            LeftClickCommand = click,
+            RightClickCommand = click
+        };
+        tray.ForceCreate(enablesEfficiencyMode: false);
+        listener = ThreadPool.RegisterWaitForSingleObject(activate,
+            (_, _) => Dispatcher.InvokeAsync(ShowPanel), null, Timeout.Infinite, false);
+        SystemEvents.DisplaySettingsChanged += OnDisplayChange;
+        SystemEvents.PowerModeChanged += OnPowerChange;
+    }
+
+    private void OnDisplayChange(object? sender, EventArgs args) =>
+        Dispatcher.InvokeAsync(() => panel?.TopologyChanged());
+
+    private void OnPowerChange(object sender, PowerModeChangedEventArgs args)
+    {
+        if (args.Mode == PowerModes.Resume)
+            OnDisplayChange(sender, args);
+    }
+
+    private Window CreateWindow()
+    {
+        panel = new Panel(new WindowsDisplays());
+        var window = new Window
+        {
+            Title = "Mica · 屏幕亮度",
+            Content = panel,
+            ShowInTaskbar = false,
+            Topmost = true,
+            Width = Placement.Width,
+            Height = Placement.Height,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = true,
+            Background = Brushes.Transparent,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        window.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape)
+                return;
+            args.Handled = true;
+            window.Hide();
+        };
+        window.Deactivated += (_, _) =>
+        {
+            if (window.IsVisible)
+            {
+                toggle.Deactivated(Environment.TickCount64);
+                window.Hide();
+            }
+        };
+        panel.HideRequested += window.Hide;
+        panel.QuitRequested += () => Shutdown();
+        window.Closed += (_, _) =>
+        {
+            if (tray != null)
+                Shutdown();
+        };
+        return window;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (tray != null)
+        {
+            SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
+            SystemEvents.PowerModeChanged -= OnPowerChange;
+            tray.Dispose();
+        }
+        listener?.Unregister(null);
+        activate?.Dispose();
+        instance?.Dispose();
+        base.OnExit(e);
+    }
+
+    private sealed class TrayCommand(Action click) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => click();
+    }
+}

@@ -1,5 +1,26 @@
 ## CUHK Workstation
 
+### 2026-12-28 · WPF 正式应用与硬件亮度
+
+- 验收前基线。WMI 检出 1 块活动外屏 Dell S2719DGF，无内屏。dxva2 找到 1 个物理句柄，读取 DDC/CI VCP 0x10 返回 0x00000032（ERROR_NOT_SUPPORTED）。本机当前链路不能读取亮度，无法确定显示器本身是否支持或已开启 DDC/CI。没有原值可供恢复，禁止盲写。
+- 缺设计稿：托盘右键菜单，需要打开面板、开机启动勾选和退出三个菜单项。当前合入的分支无 docs/design/ 定稿或 Figma 节点，请 Longleaf 补齐。
+
+- 版本 `0.1.0`，Windows x64 自包含、未签名。安装包 `D:\Builds\Mica-for-Windows\app\releases\0.1.0-20261228-122058970\YuukiAS.Mica-win-Setup.exe`。已按验收要求卸载。构建和使用见 [src/README.md](src/README.md)。
+- 基于 [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3) 的 WPF 面板与托盘，保留两套原型。正式应用使用 .NET 10、WPF-UI 4.3.0、H.NotifyIcon.Wpf 2.4.1 和 Velopack 1.2.161。右键仍打开或收起面板，面板保留退出按钮。暂以 `--startup-on` / `--startup-off` 提供自启接口。
+- UNIT / FIXTURE。16 项通过，包括同型号双屏、序列号缺失或重复、端口和主屏变化、亮度换算、离散档位、联动比例、写入中断与拔屏。隐藏 WPF 控件用假设备验证请求 72% 回读 70% 后滑块和数值均为 70%，以及联动、关闭联动、退出事件。没有用假读数代替实机结果。
+
+| 项目 | 结果 | 证据及缺口 |
+| --- | --- | --- |
+| 1. 安装、开始菜单、托盘、单实例 | 通过 · REAL_NATIVE | 静默安装后从开始菜单快捷方式启动。Windows Shell 返回图标有效边界。再次从快捷方式启动后原进程保留，第二进程退出码 0，实例数仍为 1。未目视核对第二次唤起后的窗口焦点。 |
+| 2. 名称与亮度对照显示器菜单 | REAL_GATE | REAL_NATIVE 已用正式后端和隐藏 WPF 控件读取 Dell S2719DGF，显示「DDC/CI 亮度不可读」和「—」，滑块禁用。桌面自动化未获准操作 Mica，未实点托盘。当前链路无数值可与显示器菜单比对。 |
+| 3. 独立调节和回读 | REAL_GATE | 唯一外屏不可读，未向硬件写入，原亮度保持不变。缺少第二屏验证隔离。 |
+| 4. 联动与取消联动 | REAL_GATE | 只有一块外屏，联动和双屏预设均禁用。双屏比例、限幅和解除后的独立写入只通过假设备验证。 |
+| 5. 断开重连 | REAL_GATE | 未拔线或开关唯一物理显示器。真实重插与切主屏后仍须核对设备归属。 |
+| 6. 登录自启和卸载 | REAL_GATE | REAL_NATIVE 已核对当前用户 Run 的 `YuukiAS.Mica` 精确指向带引号的安装版 EXE，关闭后值消失。再次开启并保持进程运行，执行卸载后退出码 0，Run 项、进程、快捷方式和安装版 EXE 均无残留。实际注销、重新登录后是否入托盘仍待用户在场验证。 |
+
+- 用户统一处理。请在 ThinkPad E16 加 18 英寸外接屏上补验 2–6，先记录两块屏的原始亮度，逐项核对 WMI 内屏、外屏 DDC/CI 与显示器菜单，完成后恢复原值。再核对实际点击托盘、二次唤起焦点及从面板退出。功能核对画面仅存于 `D:\Builds\Mica-for-Windows\shots\`，不入库。
+- 此次未接入调色、耳机回连、Gemini 或局域网互传。资源采样为整机可用空间，单位 GiB。C 705.40 → 705.21（已用 +0.19），D 495.69 → 489.52（+6.17），G 670.13 → 669.95（+0.18），收尾可用内存 33.15。
+
 ### 2026-12-28 · W1 双屏亮度浮层
 
 - [任务](tasks/2026-12-28-workstation-brightness-flyouts.md) · `work/workstation-brightness-flyouts` · 基线 `b160b72` · [PR #3](https://github.com/YuukiAS/Mica-for-Windows/pull/3) 已处理首轮反馈，待复核。按 [W1 选型](https://github.com/YuukiAS/Mica-for-Windows/pull/2) 做对比，未定最终框架。
