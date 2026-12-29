@@ -9,6 +9,13 @@
     <StartupObject>Mica.Brightness.Installer</StartupObject>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MicaChannel)' == 'rc'">
+    <AssemblyName>Mica.RC</AssemblyName>
+    <RootNamespace>Mica.App</RootNamespace>
+    <Product>Mica for Windows RC</Product>
+    <Version>0.2.0-rc.1</Version>
+    <DefineConstants>$(DefineConstants);MICA_RC</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(MicaSmoke)' == 'true'">
     <DefineConstants>$(DefineConstants);MICA_SMOKE</DefineConstants>
   </PropertyGroup>

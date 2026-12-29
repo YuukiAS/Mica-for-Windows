@@ -19,7 +19,8 @@ internal sealed class AudioMonitor : IDisposable
         controller.Changed += Schedule;
         SystemEvents.SessionSwitch += Switch;
         SystemEvents.PowerModeChanged += Power;
-        controller.SetAutomatic(preference.Load());
+        var settings = preference.LoadSettings();
+        controller.SetAutomatic(settings.Id, settings.AllowColdAttachWhenOccupancyUnknown);
         Poll(null, EventArgs.Empty);
     }
 

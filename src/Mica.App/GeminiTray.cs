@@ -13,7 +13,14 @@ internal sealed class GeminiTray
     static Task<Capture?> Read() => Task.FromResult<Capture?>(new(
         new("smoke", "Sample", [new(1, false, "Question"), new(2, true, "Answer")]), null));
 #else
-    static Task<Capture?> Read() => Task.Run(NativeSelection.Current).WaitAsync(TimeSpan.FromSeconds(8));
+    static Task<Capture?> Read()
+    {
+#if MICA_RC
+        if (App.Verifying) return Task.FromResult<Capture?>(new(
+            new("fixture", "示例会话", [new(1, false, "示例问题"), new(2, true, "示例回答")]), null));
+#endif
+        return Task.Run(NativeSelection.Current).WaitAsync(TimeSpan.FromSeconds(8));
+    }
 #endif
 
     internal async void Open()

@@ -110,8 +110,7 @@ internal sealed partial class TransferTray : IAsyncDisposable
         {
             if (enable)
             {
-                identity ??= await Identity.OpenAsync(Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YuukiAS.Mica","transfer"));
+                identity ??= await Identity.OpenAsync(AppIdentity.Data("transfer"));
                 var node = new Node(identity, alias, isolated);
                 node.Verify = (peer, code, token) => View.Dispatcher.InvokeAsync(() =>
                     Verify(peer, code, token, true)).Task.Unwrap();

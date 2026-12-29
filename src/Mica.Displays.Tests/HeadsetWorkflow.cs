@@ -118,6 +118,20 @@ internal static class HeadsetWorkflow
             Assert.Equal(sent, rig.Sent.Count);
             Assert.Equal(Visibility.Visible, panel.Home.Visibility);
             rig.BeforeRead = null;
+            rig.Device = rig.Device with { Capacity = Capacity.Unknown, ClassicId = "fixture" };
+            rig.Accept = false;
+            await Click(panel.Headsets);
+            Assert.True(HeadsetView.ColdOnce.CanExecute(null, view.Primary));
+            HeadsetView.ColdOnce.Execute(null, view.Primary);
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Assert.Equal((rig.Id, Command.ColdConnect), rig.Sent.Last());
+            Assert.Null(preference.Load());
+            Assert.Null(rig.Controller.Automatic);
+            await Click(view.Back);
+            await Click(view.Back);
+            rig.Accept = true;
+            rig.Time += TimeSpan.FromMinutes(6);
+            rig.Device = rig.Device with { Capacity = Capacity.Available };
             if (directory != null)
             {
                 var other = rig.Device with { Id = Guid.NewGuid(), Name = "Example", Capacity = Capacity.Full };

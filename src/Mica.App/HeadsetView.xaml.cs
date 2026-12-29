@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
 using Mica.Audio;
 
 namespace Mica.Brightness;
@@ -47,8 +48,18 @@ public partial class HeadsetView : UserControl
             else if (Paused && Auto) { showSelection = true; Render(); }
             else close();
         };
+        // Explicit gesture on the existing one-shot button only. A plain
+        // click, a retry check and resuming auto reconnect grant no permission.
+        Primary.InputBindings.Add(new KeyBinding(ColdOnce, Key.Enter, ModifierKeys.Control | ModifierKeys.Shift));
+        Primary.CommandBindings.Add(new CommandBinding(ColdOnce,
+            async (_, _) => await ConnectAsync(coldOnce: true),
+            (_, e) => e.CanExecute = CanColdConnect));
         controller.Changed += Render;
     }
+
+    internal static readonly RoutedCommand ColdOnce = new(nameof(ColdOnce), typeof(HeadsetView));
+    private bool CanColdConnect => !controller.Busy && !checking && !Paused && !showSelection
+        && Device is { AudioReady: false, Capacity: Capacity.Unknown } && controller.Last.BluetoothOn;
 
     internal async Task OpenAsync()
     {
@@ -114,9 +125,15 @@ public partial class HeadsetView : UserControl
             catch (System.ComponentModel.Win32Exception) { Note.Text = "请在 Windows 声音设置中切换输出"; }
             return;
         }
-        if (selection is not Guid id) return;
+        await ConnectAsync(coldOnce: false);
+    }
+
+    private async Task ConnectAsync(bool coldOnce)
+    {
+        if (selection is not Guid id || (coldOnce && !CanColdConnect)) return;
         attempted = true;
-        if (Paused) await controller.ResumeAsync(id);
+        if (coldOnce) await controller.ColdOnceAsync(id);
+        else if (Paused) await controller.ResumeAsync(id);
         else await controller.OnceAsync(id);
         if (controller.Result == AttachResult.Cancelled) return;
         checking = Device is { AudioReady: false, Capacity: not Capacity.Available };

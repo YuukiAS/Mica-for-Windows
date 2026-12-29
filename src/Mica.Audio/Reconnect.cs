@@ -3,7 +3,7 @@ namespace Mica.Audio;
 public enum Capacity { Unknown, Full, Available }
 public enum Session { Active, Locked, Idle, Asleep }
 public enum Output { Unknown, Headset, Speakers, Other }
-public enum Command { Connect, Disconnect }
+public enum Command { Connect, Disconnect, ColdConnect }
 
 public enum AttachResult
 {
@@ -30,17 +30,19 @@ public sealed record Snapshot(bool BluetoothOn, IReadOnlyList<Headset> Devices)
         if (Find(id) is not { } device) return AttachResult.TargetMissing;
         if (command == Command.Disconnect)
             return device.AudioReady ? AttachResult.None : AttachResult.Disconnected;
-        if (command != Command.Connect) return AttachResult.Rejected;
+        if (command is not (Command.Connect or Command.ColdConnect)) return AttachResult.Rejected;
         if (device.AudioReady) return AttachResult.Connected;
-        return Blocked(device.Capacity, device.PhoneKnown, !device.Linked && device.ClassicId != null);
+        return Blocked(device.Capacity, device.PhoneKnown,
+            !device.Linked && !string.IsNullOrWhiteSpace(device.ClassicId), command);
     }
 
-    internal static AttachResult Blocked(Capacity capacity, bool phone, bool offline) =>
+    internal static AttachResult Blocked(Capacity capacity, bool phone, bool offline, Command command) =>
         capacity switch
         {
             Capacity.Available => AttachResult.None,
             Capacity.Full when phone => AttachResult.PhoneBusy,
             Capacity.Full => AttachResult.SlotsFull,
+            Capacity.Unknown when offline && !phone && command == Command.ColdConnect => AttachResult.None,
             _ when offline => AttachResult.PairedOffline,
             _ => AttachResult.OccupancyUnknown
         };
@@ -72,7 +74,8 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
     private CancellationTokenSource? pending;
     private Session session;
     private bool singleAttempt, disposed;
-    public Guid? Automatic { get; private set; }
+    public HeadsetSettings Settings { get; private set; }
+    public Guid? Automatic => Settings.Id;
     public AttachResult Result { get; private set; }
     public TimeSpan RetryAfter(Guid id) => TimeSpan.FromTicks(Math.Max(0, (For(id).RetryAt - elapsed()).Ticks));
     internal TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(40);
@@ -89,10 +92,10 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
         if (singleAttempt) pending?.Cancel();
     }
 
-    public void SetAutomatic(Guid? id)
+    public void SetAutomatic(Guid? id, bool allowColdAttachWhenOccupancyUnknown = false)
     {
         if (id == Guid.Empty) throw new ArgumentException(nameof(id));
-        Automatic = id;
+        Settings = new(id, id.HasValue && allowColdAttachWhenOccupancyUnknown);
         pending?.Cancel();
         Changed?.Invoke();
     }
@@ -109,11 +112,13 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
         if (Automatic is not Guid id || session != Session.Active || Busy) return Task.CompletedTask;
         var h = For(id);
         if (Paused(id) || elapsed() < h.RetryAt) return Task.CompletedTask;
-        return RunAsync(id, Command.Connect, automatic: true);
+        return RunAsync(id, Settings.AllowColdAttachWhenOccupancyUnknown
+            ? Command.ColdConnect : Command.Connect, automatic: true);
     }
 
     public Task RefreshAsync() => RunAsync(null, null);
     public Task OnceAsync(Guid id) => RunAsync(id, Command.Connect);
+    public Task ColdOnceAsync(Guid id) => RunAsync(id, Command.ColdConnect);
     public Task DisconnectAsync(Guid id) => RunAsync(id, Command.Disconnect);
     public Task ResumeAsync(Guid id)
     {
@@ -167,14 +172,14 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
         pending = source;
         var token = source.Token;
         bool submitted = false;
-        singleAttempt = !automatic && command == Command.Connect;
+        singleAttempt = !automatic && command is Command.Connect or Command.ColdConnect;
         try
         {
             Changed?.Invoke();
             await ReadAsync(token);
             if (target is not Guid id || command == null) { Result = AttachResult.None; return; }
             var h = For(id);
-            bool connect = command == Command.Connect;
+            bool connect = command is Command.Connect or Command.ColdConnect;
             if (session is Session.Locked or Session.Asleep || automatic && session == Session.Idle ||
                 connect && Paused(id))
             {
@@ -257,7 +262,7 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
     public void Dispose()
     {
         disposed = true;
-        Automatic = null;
+        Settings = default;
         pending?.Cancel();
     }
 }

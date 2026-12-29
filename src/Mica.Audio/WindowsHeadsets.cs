@@ -16,15 +16,15 @@ public sealed class WindowsHeadsets : IHeadsetBackend
     private const string Connected = "System.Devices.Aep.IsConnected";
     private readonly SemaphoreSlim serial = new(1);
     private readonly Func<CancellationToken, Task<Snapshot>> scan;
-    private readonly Func<Headset, CancellationToken, Task<AttachResult>> discover;
+    private readonly Func<Headset, Command, CancellationToken, Task<AttachResult>> discover;
     private readonly Func<Guid, Command, Func<bool>?> prepare;
 
     public WindowsHeadsets(Func<Guid, SlotEvidence>? occupancy = null)
         : this(token => Task.Run(() => ScanAsync(occupancy, token), token),
-            (device, token) => DiscoverAsync(device, occupancy, token), CoreAudio.Prepare) { }
+            (device, command, token) => DiscoverAsync(device, command, occupancy, token), CoreAudio.Prepare) { }
 
     internal WindowsHeadsets(Func<CancellationToken, Task<Snapshot>> scan,
-        Func<Headset, CancellationToken, Task<AttachResult>> discover,
+        Func<Headset, Command, CancellationToken, Task<AttachResult>> discover,
         Func<Guid, Command, Func<bool>?> prepare)
     {
         this.scan = scan;
@@ -67,7 +67,7 @@ public sealed class WindowsHeadsets : IHeadsetBackend
 
     // SDP for the Hands-Free service. Do not open an RFCOMM socket, take
     // audio focus, reconfigure services or interpret discovery as audio.
-    private static async Task<AttachResult> DiscoverAsync(Headset target,
+    private static async Task<AttachResult> DiscoverAsync(Headset target, Command command,
         Func<Guid, SlotEvidence>? occupancy, CancellationToken token)
     {
         using var device = await BluetoothDevice.FromIdAsync(target.ClassicId!).AsTask(token);
@@ -79,8 +79,8 @@ public sealed class WindowsHeadsets : IHeadsetBackend
         if (occupancy != null)
         {
             var slots = occupancy(target.Id);
-            if (slots.Capacity != Capacity.Available)
-                return Snapshot.Blocked(slots.Capacity, slots.PhoneKnown, !target.Linked);
+            var blocked = Snapshot.Blocked(slots.Capacity, slots.PhoneKnown, !target.Linked, command);
+            if (blocked != AttachResult.None) return blocked;
         }
         token.ThrowIfCancellationRequested();
         var services = await device.GetRfcommServicesForIdAsync(RfcommServiceId.FromShortId(0x111e),
@@ -118,7 +118,8 @@ public sealed class WindowsHeadsets : IHeadsetBackend
             {
                 // Topology/driver lookup may be slow. Check again after it,
                 // immediately before committing the irreversible native call.
-                var send = prepare(id, command);
+                // The permission changes admission only, never the KS opcode.
+                var send = prepare(id, command == Command.ColdConnect ? Command.Connect : command);
                 if (send == null) return AttachResult.Rejected;
                 var latest = await ReadAsync(token);
                 token.ThrowIfCancellationRequested();
@@ -127,6 +128,7 @@ public sealed class WindowsHeadsets : IHeadsetBackend
                 if (latest.Find(id)?.ClassicId != device.ClassicId) return AttachResult.TargetMissing;
                 if (status is AttachResult.Connected or AttachResult.Disconnected) return AttachResult.Accepted;
                 if (status != AttachResult.None) return status;
+                if (device.Linked && latest.Find(id) is { Linked: false }) return AttachResult.PairedOffline;
                 token.ThrowIfCancellationRequested();
                 return send() ? AttachResult.Accepted : AttachResult.Rejected;
             }, token);
@@ -144,7 +146,7 @@ public sealed class WindowsHeadsets : IHeadsetBackend
             }
 
             token.ThrowIfCancellationRequested();
-            var result = await discover(device, token);
+            var result = await discover(device, command, token);
             token.ThrowIfCancellationRequested();
             if (result != AttachResult.Accepted) return result;
 

@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Mica.Audio;
 using Xunit;
 
@@ -16,7 +19,7 @@ public class ColdAttachTests
 
     private WindowsHeadsets Backend() => new(
         _ => Task.FromResult(new Snapshot(on, [target]) { AdapterPresent = adapter }),
-        (device, token) =>
+        (device, command, token) =>
         {
             probes++;
             Assert.Equal(target.Id, device.Id);
@@ -25,6 +28,7 @@ public class ColdAttachTests
         (id, command) =>
         {
             Assert.Equal(target.Id, id);
+            Assert.Equal(Command.Connect, command);
             duringLookup?.Invoke();
             return () =>
             {
@@ -249,5 +253,148 @@ public class ColdAttachTests
         Assert.Equal(expected, policy.Result);
         Assert.Equal(0, requests);
         Assert.Equal(linked ? 0 : 1, probes);
+    }
+    [Fact]
+    public async Task UnknownDefaultsToNoAutomaticDiscovery()
+    {
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        policy.SetAutomatic(target.Id);
+        await policy.TickAsync();
+        Assert.False(policy.Settings.AllowColdAttachWhenOccupancyUnknown);
+        Assert.Equal(AttachResult.PairedOffline, policy.Result);
+        Assert.Equal((0, 0), (probes, requests));
+    }
+
+    [Fact]
+    public async Task AutomaticPermissionRoundTripsOnlyForSelectedDevice()
+    {
+        using var directory = new TemporaryPreference();
+        var preference = new Preference(directory.Path);
+        Assert.Equal(default, preference.LoadSettings());
+        System.IO.File.WriteAllText(directory.Path, target.Id.ToString("D"));
+        Assert.Equal(new HeadsetSettings(target.Id), preference.LoadSettings());
+        Assert.True(preference.Save(target.Id, true));
+        var saved = new Preference(directory.Path).LoadSettings();
+        Assert.Equal(new HeadsetSettings(target.Id, true), saved);
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        policy.SetAutomatic(saved.Id, saved.AllowColdAttachWhenOccupancyUnknown);
+        ks = () => { target = target with { Linked = true, AudioReady = true }; return true; };
+        await policy.TickAsync();
+        Assert.Equal(AttachResult.Connected, policy.Result);
+        Assert.Equal((1, 1), (probes, requests));
+        policy.SetAutomatic(Guid.NewGuid());
+        Assert.False(policy.Settings.AllowColdAttachWhenOccupancyUnknown);
+        Assert.True(preference.Save(null));
+        Assert.Equal(default, preference.LoadSettings());
+        System.IO.File.WriteAllText(directory.Path, "{bad");
+        Assert.Equal(default, preference.LoadSettings());
+    }
+
+    private sealed class TemporaryPreference : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.GetTempFileName();
+        public void Dispose() => System.IO.File.Delete(Path);
+    }
+
+    [Fact]
+    public async Task ColdOnceDoesNotAuthorizeTheNextRequest()
+    {
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        ks = () => { target = target with { Linked = true, AudioReady = true }; return true; };
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(AttachResult.Connected, policy.Result);
+        Assert.Equal(default, policy.Settings);
+        target = target with { Linked = false, AudioReady = false };
+        await policy.OnceAsync(target.Id);
+        Assert.Equal(AttachResult.PairedOffline, policy.Result);
+        Assert.Equal((1, 1), (probes, requests));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnknownFailureKeepsBackoffWithoutElevationOrServiceFallback(bool automatic)
+    {
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        if (automatic) policy.SetAutomatic(target.Id, true);
+        discover = _ => throw new UnauthorizedAccessException();
+        foreach (int seconds in new[] { 10, 30, 90, 300, 300 })
+        {
+            if (automatic) await policy.TickAsync();
+            else await policy.ColdOnceAsync(target.Id);
+            Assert.Equal(AttachResult.AccessDenied, policy.Result);
+            Assert.Equal(TimeSpan.FromSeconds(seconds), policy.RetryAfter(target.Id));
+            await policy.ColdOnceAsync(target.Id);
+            Assert.Equal(AttachResult.Backoff, policy.Result);
+            elapsed += TimeSpan.FromSeconds(seconds);
+        }
+        Assert.Equal((5, 0), (probes, requests));
+    }
+
+    [Theory]
+    [InlineData(false, AttachResult.SlotsFull)]
+    [InlineData(true, AttachResult.PhoneBusy)]
+    public async Task PermissionCannotBypassFreshOccupancy(bool phone, AttachResult expected)
+    {
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        duringLookup = () => target = target with { Capacity = Capacity.Full, PhoneKnown = phone };
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(expected, policy.Result);
+        Assert.Equal((1, 0), (probes, requests));
+        Assert.Equal(expected, await Backend().RequestAsync(target.Id, Command.ColdConnect, default));
+        Assert.Equal((1, 0), (probes, requests));
+    }
+
+    [Fact]
+    public void AudioHasNoServiceManagerPnpOrElevationImports()
+    {
+        // Check the compiled backend, including private P/Invokes. No device
+        // or service needs to be opened to run this test.
+        using var stream = System.IO.File.OpenRead(typeof(WindowsHeadsets).Assembly.Location);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        var imports = metadata.MethodDefinitions.Select(h => metadata.GetMethodDefinition(h))
+            .Where(m => m.Attributes.HasFlag(MethodAttributes.PinvokeImpl)).Select(m => m.GetImport());
+        var import = Assert.Single(imports);
+        Assert.Equal("ole32.dll", metadata.GetString(metadata.GetModuleReference(import.Module).Name));
+        Assert.Equal("PropVariantClear", metadata.GetString(import.Name));
+        var types = metadata.TypeReferences.Select(h => metadata.GetTypeReference(h))
+            .Select(t => metadata.GetString(t.Namespace) + "." + metadata.GetString(t.Name));
+        Assert.DoesNotContain(types, type => type.StartsWith("System.ServiceProcess.", StringComparison.Ordinal)
+            || type is "System.Diagnostics.Process" or "System.Diagnostics.ProcessStartInfo"
+                or "Microsoft.Win32.Registry" or "System.Management.ManagementObject");
+        var calls = metadata.MemberReferences.Select(h => metadata.GetString(metadata.GetMemberReference(h).Name));
+        Assert.DoesNotContain(calls, name => name is "PairAsync" or "UnpairAsync" or "SetStateAsync");
+    }
+
+    [Fact]
+    public async Task ColdPermissionCannotAuthorizeAnUnpairedOrAmbiguousDevice()
+    {
+        target = target with { Capacity = Capacity.Unknown, Paired = false };
+        using var policy = Policy();
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(AttachResult.TargetMissing, policy.Result);
+        target = target with { Paired = true, ClassicId = null };
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(AttachResult.OccupancyUnknown, policy.Result);
+        target = target with { ClassicId = "paired-a", Linked = true };
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(AttachResult.OccupancyUnknown, policy.Result);
+        Assert.Equal((0, 0), (probes, requests));
+    }
+
+    [Fact]
+    public async Task UnknownStillNeedsVerifiedAudio()
+    {
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(AttachResult.TimedOut, policy.Result);
+        Assert.Equal((1, 1), (probes, requests));
     }
 }

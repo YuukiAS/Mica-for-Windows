@@ -117,7 +117,7 @@ public partial class Panel : UserControl
         InitializeComponent();
         if (backend is IGammaOutput output)
         {
-            Editor = new ColorEditor(new ColorSession(output), store ?? PresetStore.Default(), CloseEditor);
+            Editor = new ColorEditor(new ColorSession(output), store ?? new PresetStore(AppIdentity.Data("colors.json")), CloseEditor);
             EditorHost.Content = Editor;
             Presets.Click += (_, _) => OpenEditor(null);
             observer.Tick += (_, _) => CheckColors();

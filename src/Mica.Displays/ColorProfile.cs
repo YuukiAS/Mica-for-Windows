@@ -58,9 +58,6 @@ public sealed record ColorPreset(string Name, Dictionary<string, Tone> Devices)
 
 public sealed class PresetStore(string path)
 {
-    public static PresetStore Default() => new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YuukiAS.Mica", "colors.json"));
-
     // A missing device is never substituted by another panel of the same type.
     public ColorPreset[] Load()
     {

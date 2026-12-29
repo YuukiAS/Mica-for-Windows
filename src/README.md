@@ -9,7 +9,9 @@ dotnet publish src/Mica.App/Mica.App.csproj -c Release -r win-x64 --self-contain
 .\packaging\Pack.ps1 -Artifacts $env:MICA_OUT
 ```
 
-安装包内含运行时。当前版本未签名，安装到当前用户的 `%LOCALAPPDATA%\YuukiAS.Mica`。从开始菜单打开 **Mica for Windows**，点太阳图标展开面板。再次启动会请求已有实例打开面板。按 Esc、再次点击托盘图标或移开焦点可隐藏面板。面板获得焦点时可按 Alt+F4 退出。
+要与日常版并存，请单独运行 `packaging/Pack.ps1 -Channel rc`。脚本重新发布并打包 `Mica for Windows RC`，使用独立的 `%LOCALAPPDATA%\YuukiAS.Mica.RC`、`Mica.RC.exe` 和自启项。下文中的 `YuukiAS.Mica` 目录在 RC 中均换为 `YuukiAS.Mica.RC`。详见[隔离验收](../docs/validation/velopack-rc2.md)。
+
+默认通道的安装包内含运行时。当前版本未签名，安装到当前用户的 `%LOCALAPPDATA%\YuukiAS.Mica`。从开始菜单打开 **Mica for Windows**，点太阳图标展开面板。再次启动会请求已有实例打开面板。按 Esc、再次点击托盘图标或移开焦点可隐藏面板。面板获得焦点时可按 Alt+F4 退出。
 
 托盘左右键沿用原型的面板入口。右键菜单等待定稿。已安装版可用下列命令开关登录自启。开关默认关闭，只操作当前用户 Run 下的 `YuukiAS.Mica`。在「设置 → 应用 → 已安装的应用」卸载时会关闭安装目录中的进程并删除启动项。
 
@@ -61,5 +63,7 @@ $mica = "$env:LOCALAPPDATA\YuukiAS.Mica\current\Mica.App.exe"
 
 - 按 Windows 已配对经典蓝牙设备和音频渲染端点的容器标识匹配。只对唯一匹配的耳机发送 [KSPROPERTY_ONESHOT_RECONNECT](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect)。驱动受理后继续检查音频端点。当前输出另查系统默认多媒体端点。「切回扬声器」打开 Windows 声音设置，最终选择由用户完成。
 - 已启用时，启动、解锁和唤醒会重新检查。锁屏、睡眠或闲置 5 分钟后暂停。手动断开以及原因不明的已连接到离线变化均在本次进程中暂停 15 分钟，可提前恢复。重试退避为 10、30、90、300 秒，上限 300 秒。时间沿用原型候选值，等待实机校准。
-- Windows 后端无法直接读取另一台设备占用情况。只在本机已占有经典蓝牙链路时尝试补连音频。占用未知或已满时不发起连接。此时仍可用 Windows 原有蓝牙设置手动操作。应用不配对、不删除配对、不安装驱动。
+- 完全断链时，Windows 可能无法确认其他设备是否占用耳机。默认不在占用未知时发起连接。开启下列任一方式都有可能影响其他设备的连接，请先自行确认有空位。明确满载或手机占用时仍会拒绝。应用不配对、不删除配对、不安装驱动。
+- **只尝试一次**　选中耳机，在占用未知且未暂停时，用 Tab 将焦点移到「仅连接本次」，按 `Ctrl+Shift+Enter`。普通点击仍按保守策略处理。单次命令不会开启自动回连，也不会绕过失败退避。
+- **允许自动冷连**　先在音频连接成功后启用自动回连。退出对应通道后，在该通道的 `headset.txt` 中保留原有 `Id`，把 JSON 字段 `AllowColdAttachWhenOccupancyUnknown` 从 `false` 改为 `true`，保存并重新打开该通道。旧版纯 GUID 设置按关闭处理。关闭自动回连或改选新的自动回连目标会清除授权。没有新增界面开关。
 - 运行 `dotnet test src/Mica.slnx -c Release -m:1 --disable-build-servers` 验证。设置 `MICA_HEADSET_SHOTS` 为已有空目录并在登录桌面运行同一测试可导出五幅模拟设备面板，见[成对图](../docs/design/PAIRS_HEADSET_20261229.md)。

@@ -52,8 +52,8 @@ public partial class App : Application
 #endif
         // Create the event first. A second launch during initialization is queued.
         var scope = new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = true };
-        activate = new EventWaitHandle(false, EventResetMode.AutoReset, "YuukiAS.Mica.Show" + suffix, scope);
-        instance = new Mutex(false, "YuukiAS.Mica.Tray" + suffix, scope, out bool first);
+        activate = new EventWaitHandle(false, EventResetMode.AutoReset, AppIdentity.Id + ".Show" + suffix, scope);
+        instance = new Mutex(false, AppIdentity.Id + ".Tray" + suffix, scope, out bool first);
         if (!first)
         {
             activate.Set();
@@ -61,6 +61,10 @@ public partial class App : Application
             return;
         }
 
+#if MICA_RC
+        if (e.Args is ["--verify-installed"])
+            verification = new InstalledCheck();
+#endif
         var window = CreateWindow();
         var handle = new WindowInteropHelper(window).EnsureHandle();
         System.Drawing.Rectangle bounds = default;
@@ -79,7 +83,16 @@ public partial class App : Application
 #if MICA_SMOKE
             bounds = new((int)SystemParameters.VirtualScreenLeft - 3000, -3000, Placement.Width, Placement.Height);
 #else
-            bounds = Placement.AtPointer(default);
+#if MICA_RC
+            if (verification != null)
+            {
+                double scale = Placement.WindowScale(handle);
+                bounds = new((int)SystemParameters.VirtualScreenLeft - 3000, -3000,
+                    (int)(Placement.Width * scale), (int)(Placement.Height * scale));
+            }
+            else
+#endif
+                bounds = Placement.AtPointer(default);
 #endif
             Placement.Move(handle, bounds, Placement.Height);
             ShowTrayWindow(window);
@@ -99,6 +112,9 @@ public partial class App : Application
                     break;
             }
         });
+#if MICA_RC
+        if (verification != null) transfer = verification.Transfer;
+#endif
         tray = CreateTray(click, () => (transfer ??= new TransferTray(Environment.MachineName)).Open(),
             Modifiers, gemini.Open);
         listener = ThreadPool.RegisterWaitForSingleObject(activate,
@@ -107,11 +123,27 @@ public partial class App : Application
         SystemEvents.PowerModeChanged += OnPowerChange;
 #if MICA_SMOKE
         Dispatcher.InvokeAsync(RunSmoke);
+#elif MICA_RC
+        verification?.Start(this);
 #endif
     }
 
     internal static void ShowTrayWindow(Window window)
     {
+#if MICA_RC
+        if (Verifying)
+        {
+            window.ShowActivated = false;
+            window.ShowInTaskbar = false;
+            window.Topmost = false;
+            window.Opacity = 0;
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = SystemParameters.VirtualScreenLeft - 3000;
+            window.Top = SystemParameters.VirtualScreenTop - 3000;
+            window.Show();
+            return;
+        }
+#endif
 #if MICA_SMOKE
         window.ShowActivated = false;
         window.ShowInTaskbar = false;
@@ -136,7 +168,12 @@ public partial class App : Application
         });
         var icon = new TaskbarIcon
         {
+#if MICA_RC
+            Id = new Guid("9cdc0ec2-8611-43e4-8b33-65e0f332779b"),
+            ToolTipText = "Mica RC 屏幕亮度　Shift + 单击打开局域网互传",
+#else
             ToolTipText = "Mica 屏幕亮度　Shift + 单击打开局域网互传",
+#endif
             IconSource = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Mica.ico"))),
             NoLeftClickDelay = true,
             LeftClickCommand = new TrayCommand(() =>
@@ -159,7 +196,11 @@ public partial class App : Application
             OnDisplayChange(sender, args);
     }
 
-#if !MICA_SMOKE
+#if MICA_RC
+    private InstalledCheck? verification;
+    internal static bool Verifying => Current is App { verification: not null };
+    private ModifierKeys Modifiers() => verification?.Keys ?? Keyboard.Modifiers;
+#elif !MICA_SMOKE
     private static ModifierKeys Modifiers() => Keyboard.Modifiers;
 #endif
 
@@ -171,10 +212,18 @@ public partial class App : Application
         var preference = new Preference(Path.Combine(smokeRoot, "headset.txt"));
         Check(preference.Save(Guid.NewGuid()), "isolated timer preference");
 #else
-        panel = new Panel(new WindowsDisplays());
-        var controller = new Reconnect(new WindowsHeadsets(), () => TimeSpan.FromMilliseconds(Environment.TickCount64));
-        var preference = new Preference(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "YuukiAS.Mica", "headset.txt"));
+#if MICA_RC
+        IDisplayBackend displays = verification?.Displays ?? (IDisplayBackend)new WindowsDisplays();
+        IHeadsetBackend headsets = verification?.Headsets ?? (IHeadsetBackend)new WindowsHeadsets();
+        string Data(string name) => verification?.Data(name) ?? AppIdentity.Data(name);
+#else
+        var displays = new WindowsDisplays();
+        var headsets = new WindowsHeadsets();
+        string Data(string name) => AppIdentity.Data(name);
+#endif
+        panel = new Panel(displays, new PresetStore(Data("colors.json")));
+        var controller = new Reconnect(headsets, () => TimeSpan.FromMilliseconds(Environment.TickCount64));
+        var preference = new Preference(Data("headset.txt"));
 #endif
         panel.AttachAudio(controller, preference);
         audio = new AudioMonitor(controller, preference);

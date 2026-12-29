@@ -6,7 +6,7 @@ namespace Mica.Brightness.Gemini;
 
 internal static class Printer
 {
-    static readonly string Profile = Path.Combine(Path.GetTempPath(), "YuukiAS.Mica.Export", "WebView2");
+    static readonly string Profile = Path.Combine(Path.GetTempPath(), AppIdentity.Id + ".Export", "WebView2");
 
     // Non-visible controller. Only the self-contained, encoded conversation is loaded.
     internal static async Task<byte[]> PrintAsync(nint parent, PrintPlan plan, double width = 8.27,

@@ -5,7 +5,7 @@ namespace Mica.Brightness;
 internal static class StartupEntry
 {
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string Name = "YuukiAS.Mica";
+    private const string Name = AppIdentity.Id;
     private static string Command => $"\"{Environment.ProcessPath}\"";
 
     internal static bool Enabled
@@ -26,6 +26,7 @@ internal static class StartupEntry
     internal static void Disable()
     {
         using var key = Registry.CurrentUser.OpenSubKey(Key, writable: true);
-        key?.DeleteValue(Name, throwOnMissingValue: false);
+        if (string.Equals(key?.GetValue(Name) as string, Command, StringComparison.OrdinalIgnoreCase))
+            key!.DeleteValue(Name, throwOnMissingValue: false);
     }
 }
