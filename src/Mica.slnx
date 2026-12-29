@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="Mica.Transfer/Mica.Transfer.csproj" />
   <Project Path="Mica.Audio/Mica.Audio.csproj" />
   <Project Path="Mica.App/Mica.App.csproj" />
   <Project Path="Mica.Displays/Mica.Displays.csproj" />

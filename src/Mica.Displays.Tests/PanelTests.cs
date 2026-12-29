@@ -88,6 +88,19 @@ public class PanelTests
                     await VerifyTrayActions();
                     await VerifyConcurrentChanges();
                     await ColorWorkflow.Exercise();
+                    await TransferWorkflow.Exercise();
+                    if (Environment.GetEnvironmentVariable("MICA_TRANSFER_TRAY") == "1")
+                    {
+                        await using var target = new TransferTray("Test", Mica.Transfer.Identity.Temporary());
+                        target.View.ShowActivated = false;
+                        using var icon = App.CreateTray(System.Windows.Input.ApplicationCommands.NotACommand,
+                            target.Open, () => System.Windows.Input.ModifierKeys.Shift);
+                        icon.LeftClickCommand!.Execute(null);
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                        Assert.True(target.View.IsVisible);
+                        Assert.Equal("接收已关闭", target.View.Heading.Text);
+                        Assert.Null(target.Endpoint);
+                    }
                     await HeadsetWorkflow.Exercise(new Panel(new FakeDisplays()));
                     if (Environment.GetEnvironmentVariable("MICA_PROBE_DIR") is { Length: > 0 } probe)
                         await ColorWorkflow.Desktop(probe);

@@ -20,6 +20,7 @@ public partial class App : Application
     private RegisteredWaitHandle? listener;
     private Panel? panel;
     private AudioMonitor? audio;
+    private TransferTray? transfer;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -88,19 +89,31 @@ public partial class App : Application
                     break;
             }
         });
-        tray = new TaskbarIcon
+        tray = CreateTray(click, () => (transfer ??= new TransferTray(Environment.MachineName)).Open(),
+            () => Keyboard.Modifiers);
+        listener = ThreadPool.RegisterWaitForSingleObject(activate,
+            (_, _) => Dispatcher.InvokeAsync(ShowPanel), null, Timeout.Infinite, false);
+        SystemEvents.DisplaySettingsChanged += OnDisplayChange;
+        SystemEvents.PowerModeChanged += OnPowerChange;
+    }
+
+    internal static TaskbarIcon CreateTray(ICommand panelCommand, Action openTransfer, Func<ModifierKeys> modifiers)
+    {
+        var click = new TrayCommand(() =>
         {
-            ToolTipText = "Mica 屏幕亮度",
+            if (modifiers() == ModifierKeys.Shift) openTransfer();
+            else panelCommand.Execute(null);
+        });
+        var icon = new TaskbarIcon
+        {
+            ToolTipText = "Mica 屏幕亮度　Shift + 单击打开局域网互传",
             IconSource = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Mica.ico"))),
             NoLeftClickDelay = true,
             LeftClickCommand = click,
             RightClickCommand = click
         };
-        tray.ForceCreate(enablesEfficiencyMode: false);
-        listener = ThreadPool.RegisterWaitForSingleObject(activate,
-            (_, _) => Dispatcher.InvokeAsync(ShowPanel), null, Timeout.Infinite, false);
-        SystemEvents.DisplaySettingsChanged += OnDisplayChange;
-        SystemEvents.PowerModeChanged += OnPowerChange;
+        icon.ForceCreate(enablesEfficiencyMode: false);
+        return icon;
     }
 
     private void OnDisplayChange(object? sender, EventArgs args) =>
@@ -169,6 +182,7 @@ public partial class App : Application
             SystemEvents.PowerModeChanged -= OnPowerChange;
             tray.Dispose();
         }
+        if (transfer != null) transfer.DisposeAsync().AsTask().GetAwaiter().GetResult();
         audio?.Dispose();
         panel?.StopColors();
         listener?.Unregister(null);
