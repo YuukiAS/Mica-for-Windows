@@ -9,6 +9,9 @@
     <StartupObject>Mica.Brightness.Installer</StartupObject>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MicaSmoke)' == 'true'">
+    <DefineConstants>$(DefineConstants);MICA_SMOKE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Mica.Displays.Tests" />
     <Content Include="Mica.ico" CopyToOutputDirectory="PreserveNewest" />

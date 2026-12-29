@@ -9,7 +9,12 @@ internal sealed class GeminiTray
     ReadingSession? session;
     bool reading;
 
+#if MICA_SMOKE
+    static Task<Capture?> Read() => Task.FromResult<Capture?>(new(
+        new("smoke", "Sample", [new(1, false, "Question"), new(2, true, "Answer")]), null));
+#else
     static Task<Capture?> Read() => Task.Run(NativeSelection.Current).WaitAsync(TimeSpan.FromSeconds(8));
+#endif
 
     internal async void Open()
     {
@@ -31,10 +36,15 @@ internal sealed class GeminiTray
             {
                 window = new GeminiWindow(session, Read);
                 window.Closed += (_, _) => { window = null; session = null; };
-                window.Show();
+                App.ShowTrayWindow(window);
             }
-            else window.Home();
-            window.Activate();
+            else
+            {
+                window.Home();
+#if !MICA_SMOKE
+                window.Activate();
+#endif
+            }
         }
         catch (Exception error)
         {

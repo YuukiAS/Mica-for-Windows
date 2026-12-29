@@ -5,14 +5,46 @@ public enum Session { Active, Locked, Idle, Asleep }
 public enum Output { Unknown, Headset, Speakers, Other }
 public enum Command { Connect, Disconnect }
 
+public enum AttachResult
+{
+    None, Checking, Accepted, Connected, Disconnected, NoAdapter, RadioOff, TargetMissing,
+    PairedOffline, OccupancyUnknown, SlotsFull, PhoneBusy, AccessDenied, ProfileUnavailable,
+    Rejected, TimedOut, Cancelled, Paused, Backoff, Failed
+}
+
 public sealed record Headset(Guid Id, string Name, Capacity Capacity, bool AudioReady,
     Output Output, bool Paired = true, bool PhoneKnown = false)
 {
+    internal string? ClassicId { get; init; }
+    internal bool Linked { get; init; }
     public override string ToString() => Name;
 }
 
 public sealed record Snapshot(bool BluetoothOn, IReadOnlyList<Headset> Devices)
 {
+    public bool AdapterPresent { get; init; } = true;
+    internal AttachResult Check(Guid id, Command command)
+    {
+        if (!AdapterPresent) return AttachResult.NoAdapter;
+        if (!BluetoothOn) return AttachResult.RadioOff;
+        if (Find(id) is not { } device) return AttachResult.TargetMissing;
+        if (command == Command.Disconnect)
+            return device.AudioReady ? AttachResult.None : AttachResult.Disconnected;
+        if (command != Command.Connect) return AttachResult.Rejected;
+        if (device.AudioReady) return AttachResult.Connected;
+        return Blocked(device.Capacity, device.PhoneKnown, !device.Linked && device.ClassicId != null);
+    }
+
+    internal static AttachResult Blocked(Capacity capacity, bool phone, bool offline) =>
+        capacity switch
+        {
+            Capacity.Available => AttachResult.None,
+            Capacity.Full when phone => AttachResult.PhoneBusy,
+            Capacity.Full => AttachResult.SlotsFull,
+            _ when offline => AttachResult.PairedOffline,
+            _ => AttachResult.OccupancyUnknown
+        };
+
     public Headset? Find(Guid id) => id != Guid.Empty && Devices.Count(x => x.Id == id) == 1
         ? Devices.FirstOrDefault(x => x.Id == id && x.Paired) : null;
 }
@@ -20,7 +52,7 @@ public sealed record Snapshot(bool BluetoothOn, IReadOnlyList<Headset> Devices)
 public interface IHeadsetBackend
 {
     Task<Snapshot> ReadAsync(CancellationToken token);
-    Task<bool> RequestAsync(Guid id, Command command, CancellationToken token);
+    Task<AttachResult> RequestAsync(Guid id, Command command, CancellationToken token);
 }
 
 // All transitions are serialized on the owning dispatcher. The backend also
@@ -39,14 +71,23 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
     private History For(Guid id) => history.TryGetValue(id, out var h) ? h : history[id] = new();
     private CancellationTokenSource? pending;
     private Session session;
-    private bool disposed;
+    private bool singleAttempt, disposed;
     public Guid? Automatic { get; private set; }
+    public AttachResult Result { get; private set; }
+    public TimeSpan RetryAfter(Guid id) => TimeSpan.FromTicks(Math.Max(0, (For(id).RetryAt - elapsed()).Ticks));
+    internal TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(40);
+    internal TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(1);
     public bool Busy => pending != null;
     public bool ReadFailed { get; private set; }
     public Snapshot Last { get; private set; } = new(false, []);
     public bool Paused(Guid id) => elapsed() < For(id).PauseUntil;
     public bool Manual(Guid id) => For(id).Explicit && Paused(id);
     public event Action? Changed;
+
+    public void CancelOnce()
+    {
+        if (singleAttempt) pending?.Cancel();
+    }
 
     public void SetAutomatic(Guid? id)
     {
@@ -98,9 +139,11 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
 
     private async Task ReadAsync(CancellationToken token)
     {
-        var snapshot = await backend.ReadAsync(token);
         token.ThrowIfCancellationRequested();
-        Last = snapshot;
+        var snapshot = await backend.ReadAsync(token).WaitAsync(token);
+        token.ThrowIfCancellationRequested();
+        Last = snapshot.BluetoothOn && snapshot.AdapterPresent ? snapshot :
+            snapshot with { Devices = snapshot.Devices.Select(device => device with { AudioReady = false }).ToArray() };
         ReadFailed = false;
         if (Automatic is not Guid id || Last.Find(id) is not { } current) return;
         var h = For(id);
@@ -118,41 +161,45 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
     private async Task RunAsync(Guid? target, Command? command, bool automatic = false)
     {
         if (disposed || Busy) return;
-        using var source = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        using var timeout = new CancellationTokenSource(Timeout);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        Result = AttachResult.Checking;
         pending = source;
         var token = source.Token;
-        Changed?.Invoke();
+        bool submitted = false;
+        singleAttempt = !automatic && command == Command.Connect;
         try
         {
+            Changed?.Invoke();
             await ReadAsync(token);
-            if (target is not Guid id || command == null || session is Session.Locked or Session.Asleep ||
-                automatic && session == Session.Idle) return;
+            if (target is not Guid id || command == null) { Result = AttachResult.None; return; }
             var h = For(id);
-            if (!Last.BluetoothOn || Last.Find(id) is not { } device)
+            bool connect = command == Command.Connect;
+            if (session is Session.Locked or Session.Asleep || automatic && session == Session.Idle ||
+                connect && Paused(id))
             {
-                if (automatic) Delay(h);
+                Result = AttachResult.Paused;
                 return;
             }
-            bool connect = command == Command.Connect;
-            if (connect == device.AudioReady) return;
-            if (connect && (Paused(id) || elapsed() < h.RetryAt)) return;
-            if (connect && device.Capacity != Capacity.Available)
+            if (connect && elapsed() < h.RetryAt) { Result = AttachResult.Backoff; return; }
+            Result = Last.Check(id, command.Value);
+            if (Result != AttachResult.None)
             {
-                if (automatic) Delay(h);
+                if (automatic && Result != AttachResult.Connected) Delay(h);
                 return;
             }
 
-            // Retain a quiet window across cancellation and target changes.
-            if (connect) h.RetryAt = elapsed() + TimeSpan.FromSeconds(30);
-            bool accepted = await backend.RequestAsync(id, command.Value, token);
+            // Keep a quiet window even if cancellation races a native request.
+            submitted = connect;
+            var response = await backend.RequestAsync(id, command.Value, token).WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            if (accepted)
+            if (response == AttachResult.Accepted)
             {
                 for (int i = 0; i < 30; i++)
                 {
                     await ReadAsync(token);
-                    if (Last.Find(id) is not { } measured) break;
-                    if (measured.AudioReady == connect)
+                    Result = Last.Check(id, command.Value);
+                    if (Result == (connect ? AttachResult.Connected : AttachResult.Disconnected))
                     {
                         if (!connect) Pause(h, deliberate: true);
                         else
@@ -162,27 +209,46 @@ public sealed class Reconnect(IHeadsetBackend backend, Func<TimeSpan> elapsed) :
                         }
                         return;
                     }
-                    await Task.Delay(1000, token);
+                    if (Result is AttachResult.NoAdapter or AttachResult.RadioOff or AttachResult.TargetMissing)
+                        break;
+                    if (Result is AttachResult.PhoneBusy or AttachResult.SlotsFull) break;
+                    Result = AttachResult.TimedOut;
+                    await Task.Delay(PollInterval, token);
                 }
             }
+            else Result = response is AttachResult.Connected or AttachResult.Disconnected or AttachResult.None
+                ? AttachResult.Rejected : response;
             if (connect) Delay(h);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            // A timed-out scan is not evidence of the previously seen device.
-            if (automatic && Automatic == target && session == Session.Active && target is Guid id)
-                Delay(For(id));
+            Result = timeout.IsCancellationRequested ? AttachResult.TimedOut : AttachResult.Cancelled;
+            if (submitted && token.IsCancellationRequested && !timeout.IsCancellationRequested && target is Guid cancelled)
+                For(cancelled).RetryAt = elapsed() + TimeSpan.FromSeconds(30);
+            if (Result == AttachResult.TimedOut || !token.IsCancellationRequested)
+            {
+                Last = new(false, []);
+                ReadFailed = true;
+                if (target is Guid id) Delay(For(id));
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException or
             System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException or
             InvalidCastException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
+            Result = e switch
+            {
+                UnauthorizedAccessException => AttachResult.AccessDenied,
+                TimeoutException => AttachResult.TimedOut,
+                _ => AttachResult.Failed
+            };
             ReadFailed = true;
             Last = new(false, []);
             if (target is Guid id) Delay(For(id));
         }
         finally
         {
+            singleAttempt = false;
             pending = null;
             Changed?.Invoke();
         }

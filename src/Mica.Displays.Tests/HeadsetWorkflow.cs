@@ -101,6 +101,23 @@ internal static class HeadsetWorkflow
             Assert.Null(rig.Controller.Automatic);
             await Click(view.Back);
             Assert.Equal(Visibility.Visible, panel.Home.Visibility);
+
+            rig.Time += TimeSpan.FromMinutes(16);
+            rig.Device = rig.Device with { Capacity = Capacity.Available };
+            await Click(panel.Headsets);
+            int sent = rig.Sent.Count;
+            var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            rig.BeforeRead = _ => pending.Task;
+            await Click(view.Primary);
+            Assert.True(rig.Controller.Busy);
+            await Click(view.Secondary);
+            pending.SetResult();
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Assert.False(rig.Controller.Busy);
+            Assert.Equal(AttachResult.Cancelled, rig.Controller.Result);
+            Assert.Equal(sent, rig.Sent.Count);
+            Assert.Equal(Visibility.Visible, panel.Home.Visibility);
+            rig.BeforeRead = null;
             if (directory != null)
             {
                 var other = rig.Device with { Id = Guid.NewGuid(), Name = "Example", Capacity = Capacity.Full };

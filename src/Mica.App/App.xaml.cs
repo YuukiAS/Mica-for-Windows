@@ -44,10 +44,16 @@ public partial class App : Application
             return;
         }
 
+#if MICA_SMOKE
+        var suffix = ".Smoke." + Environment.ProcessId;
+        PrepareSmoke();
+#else
+        const string suffix = "";
+#endif
         // Create the event first. A second launch during initialization is queued.
         var scope = new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = true };
-        activate = new EventWaitHandle(false, EventResetMode.AutoReset, "YuukiAS.Mica.Show", scope);
-        instance = new Mutex(false, "YuukiAS.Mica.Tray", scope, out bool first);
+        activate = new EventWaitHandle(false, EventResetMode.AutoReset, "YuukiAS.Mica.Show" + suffix, scope);
+        instance = new Mutex(false, "YuukiAS.Mica.Tray" + suffix, scope, out bool first);
         if (!first)
         {
             activate.Set();
@@ -70,10 +76,13 @@ public partial class App : Application
         {
             if (Dispatcher.HasShutdownStarted)
                 return;
+#if MICA_SMOKE
+            bounds = new((int)SystemParameters.VirtualScreenLeft - 3000, -3000, Placement.Width, Placement.Height);
+#else
             bounds = Placement.AtPointer(default);
+#endif
             Placement.Move(handle, bounds, Placement.Height);
-            window.Show();
-            window.Activate();
+            ShowTrayWindow(window);
             FitContent();
             panel.Refresh();
         }
@@ -91,11 +100,31 @@ public partial class App : Application
             }
         });
         tray = CreateTray(click, () => (transfer ??= new TransferTray(Environment.MachineName)).Open(),
-            () => Keyboard.Modifiers, gemini.Open);
+            Modifiers, gemini.Open);
         listener = ThreadPool.RegisterWaitForSingleObject(activate,
             (_, _) => Dispatcher.InvokeAsync(ShowPanel), null, Timeout.Infinite, false);
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
         SystemEvents.PowerModeChanged += OnPowerChange;
+#if MICA_SMOKE
+        Dispatcher.InvokeAsync(RunSmoke);
+#endif
+    }
+
+    internal static void ShowTrayWindow(Window window)
+    {
+#if MICA_SMOKE
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
+        window.Topmost = false;
+        window.Opacity = 0;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = SystemParameters.VirtualScreenLeft - 3000;
+        window.Top = SystemParameters.VirtualScreenTop - 3000;
+        window.Show();
+#else
+        window.Show();
+        window.Activate();
+#endif
     }
 
     internal static TaskbarIcon CreateTray(ICommand panelCommand, Action openTransfer, Func<ModifierKeys> modifiers, Action? openGemini = null)
@@ -130,12 +159,23 @@ public partial class App : Application
             OnDisplayChange(sender, args);
     }
 
+#if !MICA_SMOKE
+    private static ModifierKeys Modifiers() => Keyboard.Modifiers;
+#endif
+
     private Window CreateWindow()
     {
+#if MICA_SMOKE
+        panel = new Panel(guard, new PresetStore(Path.Combine(smokeRoot, "preset.json")));
+        var controller = smokeController = new Reconnect(new ReadOnlyAudio(), () => TimeSpan.FromMilliseconds(Environment.TickCount64));
+        var preference = new Preference(Path.Combine(smokeRoot, "headset.txt"));
+        Check(preference.Save(Guid.NewGuid()), "isolated timer preference");
+#else
         panel = new Panel(new WindowsDisplays());
         var controller = new Reconnect(new WindowsHeadsets(), () => TimeSpan.FromMilliseconds(Environment.TickCount64));
         var preference = new Preference(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "YuukiAS.Mica", "headset.txt"));
+#endif
         panel.AttachAudio(controller, preference);
         audio = new AudioMonitor(controller, preference);
         var window = new Window
@@ -187,9 +227,15 @@ public partial class App : Application
             SystemEvents.PowerModeChanged -= OnPowerChange;
             tray.Dispose();
         }
-        if (transfer != null) transfer.DisposeAsync().AsTask().GetAwaiter().GetResult();
         audio?.Dispose();
         panel?.StopColors();
+#if MICA_SMOKE
+        Log("audio and display stopped");
+#endif
+        if (transfer != null) transfer.DisposeAsync().AsTask().GetAwaiter().GetResult();
+#if MICA_SMOKE
+        Log("transfer stopped");
+#endif
         listener?.Unregister(null);
         activate?.Dispose();
         instance?.Dispose();

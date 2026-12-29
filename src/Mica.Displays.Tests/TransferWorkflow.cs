@@ -162,5 +162,19 @@ internal static class TransferWorkflow
         await Click(b,"关闭发现与接收");
         await Until(() => b.Heading.Text == "接收已关闭");
         Assert.Null(right.Endpoint);
+
+        // Match App.OnExit: no dispatcher pumping while the host stops.
+        var quitting = new TransferTray("Exit", Identity.Temporary());
+        quitting.View.ShowActivated = false;
+        quitting.View.ShowInTaskbar = false;
+        quitting.View.WindowStartupLocation = WindowStartupLocation.Manual;
+        quitting.View.Top = -2000;
+        quitting.Open();
+        await Click(quitting.View, "打开接收");
+        await Until(() => quitting.Endpoint != null);
+        var discovery = quitting.Endpoint!.LocalDiscovery!;
+        quitting.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        Assert.Null(quitting.Endpoint);
+        using var rebound = new System.Net.Sockets.UdpClient(discovery);
     }
 }

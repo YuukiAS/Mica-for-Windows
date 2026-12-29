@@ -42,6 +42,7 @@ public partial class HeadsetView : UserControl
         this.preference = preference;
         Back.Click += (_, _) =>
         {
+            controller.CancelOnce();
             if (checking) Return();
             else if (Paused && Auto) { showSelection = true; Render(); }
             else close();
@@ -117,6 +118,7 @@ public partial class HeadsetView : UserControl
         attempted = true;
         if (Paused) await controller.ResumeAsync(id);
         else await controller.OnceAsync(id);
+        if (controller.Result == AttachResult.Cancelled) return;
         checking = Device is { AudioReady: false, Capacity: not Capacity.Available };
         Render();
     }

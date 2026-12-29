@@ -100,6 +100,7 @@ public partial class Panel : UserControl
             CloseEditor("原始调色待恢复，请连接原屏幕后再退出");
             return false;
         }
+        feedbackTimer.Stop();
         observer.Stop();
         return true;
     }

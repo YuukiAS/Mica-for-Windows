@@ -28,7 +28,7 @@ internal sealed class HeadsetRig : IHeadsetBackend
         return new(On, [Device, ..Others]);
     }
 
-    public Task<bool> RequestAsync(Guid id, Command command, CancellationToken token)
+    public Task<AttachResult> RequestAsync(Guid id, Command command, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         Sent.Add((id, command));
@@ -38,7 +38,7 @@ internal sealed class HeadsetRig : IHeadsetBackend
             Device = Device with { AudioReady = connected, Capacity = connected ? Capacity.Available : Capacity.Unknown,
                 Output = connected ? Output.Headset : Output.Speakers };
         }
-        return Task.FromResult(Accept);
+        return Task.FromResult(Accept ? AttachResult.Accepted : AttachResult.Rejected);
     }
 }
 

@@ -78,8 +78,7 @@ internal sealed partial class TransferTray : IAsyncDisposable
     {
         if (locked || View.Exiting) return;
         if (!Busy && !changing) Home();
-        View.Show();
-        View.Activate();
+        App.ShowTrayWindow(View);
     }
 
     void Home()
@@ -286,7 +285,15 @@ internal sealed partial class TransferTray : IAsyncDisposable
         Cancel();
         View.Exiting = true;
         View.Close();
-        if (Endpoint != null) await Endpoint.DisposeAsync().ConfigureAwait(false);
-        identity?.Dispose();
+        // WPF OnExit waits synchronously. Start the host shutdown itself
+        // off-dispatcher, not just the continuation after it completes.
+        var node = Endpoint;
+        Endpoint = null;
+        try
+        {
+            if (node != null)
+                await Task.Run(() => node.DisposeAsync().AsTask()).ConfigureAwait(false);
+        }
+        finally { identity?.Dispose(); }
     }
 }
