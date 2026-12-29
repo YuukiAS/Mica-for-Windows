@@ -7,8 +7,12 @@ namespace Mica.Displays.Tests;
 
 public class PanelTests
 {
-    private sealed class FakeDisplays : IDisplayBackend
+    private sealed class FakeDisplays : IDisplayBackend, IGammaOutput
     {
+        public GammaReading? ReadGamma(string id) => null;
+        public bool WriteGamma(string id, GammaReading expected, ushort[] ramp) =>
+            throw new InvalidOperationException("No write without a readable backup");
+
         public Display[] Screens =
         [
             new("a", "Example", true, 60),
@@ -83,6 +87,9 @@ public class PanelTests
                     Assert.Equal(System.Windows.Visibility.Collapsed, panel.LinkRow.Visibility);
                     await VerifyTrayActions();
                     await VerifyConcurrentChanges();
+                    await ColorWorkflow.Exercise();
+                    if (Environment.GetEnvironmentVariable("MICA_PROBE_DIR") is { Length: > 0 } probe)
+                        await ColorWorkflow.Desktop(probe);
                     if (Environment.GetEnvironmentVariable("MICA_NATIVE_SHOTS") is { Length: > 0 } directory)
                         await NativeProbe.CaptureAsync(directory);
                     done.SetResult();
@@ -94,7 +101,7 @@ public class PanelTests
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(45));
     }
 
     private static async Task VerifyTrayActions()
@@ -127,12 +134,15 @@ public class PanelTests
             await WaitFor(() => preview.Cards.IsEnabled);
             await NativeProbe.CaptureFixtureAsync(preview, directory);
         }
-        foreach (var button in new[] { panel.Identify, external.Color, external.Dim, panel.Presets })
-        {
-            panel.Feedback.Text = "";
-            button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            Assert.Equal("即将推出", panel.Feedback.Text);
-        }
+        panel.Identify.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Assert.Equal("即将推出", panel.Feedback.Text);
+        external.Dim.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Assert.Equal("单屏调节", panel.Editor!.Heading.Text);
+        Assert.Equal(90, panel.Editor.Dim.Value);
+        panel.Editor.Confirm.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        await WaitFor(() => !panel.Editor.Busy);
+        Assert.Equal("调色未应用", panel.Editor.State.Content);
+        panel.Dismiss();
         Assert.Empty(backend.Writes);
         backend.Screens = [backend.Screens[1]];
         panel.Refresh();

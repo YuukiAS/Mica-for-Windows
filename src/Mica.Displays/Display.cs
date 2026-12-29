@@ -2,6 +2,8 @@ namespace Mica.Displays;
 
 public sealed record Display(string Id, string Name, bool Internal, int? Percent, string? Error = null)
 {
+    public int Left { get; init; }
+    public bool Primary { get; init; }
     public bool CanAdjust => Percent is >= 0 and <= 100 && Error is null;
 }
 

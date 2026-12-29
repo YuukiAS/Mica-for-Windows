@@ -17,10 +17,86 @@ public partial class Panel : UserControl
     private bool running, refreshRequested;
     private int generation;
 
-    internal Panel(IDisplayBackend backend)
+    internal ColorEditor? Editor { get; }
+    private readonly DispatcherTimer observer = new() { Interval = TimeSpan.FromSeconds(8) };
+
+    private void OpenEditor(Display? screen, bool dim = false, bool check = false)
+    {
+        if (running || Editor is not { Busy: false } || Devices.Length == 0 ||
+            Devices.DistinctBy(d => d.Id).Count() != Devices.Length)
+        {
+            Feedback.Text = "请等屏幕识别完成后重试";
+            return;
+        }
+        feedbackTimer.Stop();
+        Feedback.Text = "软件调暗不会更改硬件背光";
+        EndRollback();
+        Home.Visibility = Visibility.Collapsed;
+        EditorHost.Visibility = Visibility.Visible;
+        Editor.Open(Devices, screen, dim, check);
+        Viewport.ScrollToTop();
+    }
+
+    private void EndRollback()
+    {
+        Cards.Margin = new Thickness(0);
+        ModeLabel.Text = "显示调节";
+        foreach (var row in Rows) row.Kind.Text = row.Device.Internal ? "内置屏" : "外接屏";
+        UpdateActions();
+    }
+
+    private void CloseEditor(string? message)
+    {
+        EditorHost.Visibility = Visibility.Collapsed;
+        Home.Visibility = Visibility.Visible;
+        Viewport.ScrollToTop();
+        if (message == null) return;
+        if (message.StartsWith("已回退") && Devices is [var a, var b] && a.CanAdjust && b.CanAdjust)
+        {
+            LinkRow.Visibility = Visibility.Collapsed;
+            Cards.Margin = new Thickness(0, 17, 0, 0);
+            ModeLabel.Text = "硬件亮度";
+            if (a.Left != b.Left)
+                foreach (var row in Rows)
+                    row.Kind.Text = (row.Device.Left == Math.Min(a.Left, b.Left) ? "左侧" : "右侧") +
+                        (row.Device.Primary ? "主屏" : row.Device.Internal ? "内屏" : "外屏");
+        }
+        Feedback.Text = message;
+        feedbackTimer.Stop();
+        feedbackTimer.Start();
+    }
+
+    internal void Dismiss() => Editor?.Dismiss();
+
+    internal bool StopColors()
+    {
+        if (Editor?.Stop() == false)
+        {
+            CloseEditor("原始调色待恢复，请连接原屏幕后再退出");
+            return false;
+        }
+        observer.Stop();
+        return true;
+    }
+
+    internal async void CheckColors()
+    {
+        if (EditorHost.Visibility == Visibility.Visible || Editor == null) return;
+        await Editor.CheckAsync();
+    }
+
+    internal Panel(IDisplayBackend backend, PresetStore? store = null)
     {
         this.backend = backend;
         InitializeComponent();
+        if (backend is IGammaOutput output)
+        {
+            Editor = new ColorEditor(new ColorSession(output), store ?? PresetStore.Default(), CloseEditor);
+            EditorHost.Content = Editor;
+            Presets.Click += (_, _) => OpenEditor(null);
+            observer.Tick += (_, _) => CheckColors();
+            observer.Start();
+        }
         Link.IsEnabled = false;
         Link.Checked += (_, _) => group.Link(Devices);
         Link.Unchecked += (_, _) => group.Unlink();
@@ -29,6 +105,7 @@ public partial class Panel : UserControl
         {
             feedbackTimer.Stop();
             Feedback.Text = hint;
+            if (!running) EndRollback();
         };
     }
 
@@ -42,6 +119,8 @@ public partial class Panel : UserControl
 
     internal void TopologyChanged()
     {
+        Dismiss();
+        CheckColors();
         generation++;
         pending.Clear();
         Link.IsChecked = false;
@@ -52,6 +131,7 @@ public partial class Panel : UserControl
 
     internal void Refresh()
     {
+        Cards.Margin = new Thickness(0);
         refreshRequested = true;
         Status.Text = "正在读取亮度";
         Status.Visibility = Cards.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -118,7 +198,8 @@ public partial class Panel : UserControl
                         if (epoch == generation)
                         {
                             pending.Remove(id);
-                            refreshRequested = true;
+                            Cards.Margin = new Thickness(0);
+        refreshRequested = true;
                             if (group.Linked)
                             {
                                 pending.Clear();
@@ -149,6 +230,8 @@ public partial class Panel : UserControl
         {
             running = false;
             UpdateActions();
+            if (IsVisible && Devices.Length > 0 && Editor is { HasReset: true, Busy: false })
+                OpenEditor(null, check: true);
         }
     }
 
@@ -159,6 +242,8 @@ public partial class Panel : UserControl
         {
             var card = new DisplayCard(display, (id, value) => Enqueue(group.Plan(Devices, id, value)));
             card.Divider.Visibility = Cards.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            card.Color.Click += (_, _) => OpenEditor(card.Device);
+            card.Dim.Click += (_, _) => OpenEditor(card.Device, true);
             Cards.Children.Add(card);
         }
         Status.Text = "未检测到屏幕";

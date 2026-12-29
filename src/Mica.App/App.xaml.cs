@@ -88,7 +88,7 @@ public partial class App : Application
         });
         tray = new TaskbarIcon
         {
-            ToolTipText = "Mica · 屏幕亮度",
+            ToolTipText = "Mica 屏幕亮度",
             IconSource = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Mica.ico"))),
             NoLeftClickDelay = true,
             LeftClickCommand = click,
@@ -115,7 +115,7 @@ public partial class App : Application
         panel = new Panel(new WindowsDisplays());
         var window = new Window
         {
-            Title = "Mica · 屏幕亮度",
+            Title = "Mica 屏幕亮度",
             Style = null, // The themed window minimum size exceeds the tray frame.
             Content = panel,
             ShowInTaskbar = false,
@@ -128,6 +128,9 @@ public partial class App : Application
             Background = Brushes.Transparent,
             WindowStartupLocation = WindowStartupLocation.Manual
         };
+        window.DpiChanged += (_, _) => panel.CheckColors();
+        window.IsVisibleChanged += (_, _) => { if (!window.IsVisible) panel.Dismiss(); };
+        window.Closing += (_, args) => { if (!panel.StopColors()) args.Cancel = true; };
         window.PreviewKeyDown += (_, args) =>
         {
             if (args.Key != Key.Escape)
@@ -159,6 +162,7 @@ public partial class App : Application
             SystemEvents.PowerModeChanged -= OnPowerChange;
             tray.Dispose();
         }
+        panel?.StopColors();
         listener?.Unregister(null);
         activate?.Dispose();
         instance?.Dispose();
