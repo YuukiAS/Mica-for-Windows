@@ -88,6 +88,7 @@ public class PanelTests
                     await VerifyTrayActions();
                     await VerifyConcurrentChanges();
                     await ColorWorkflow.Exercise();
+                    await HeadsetWorkflow.Exercise(new Panel(new FakeDisplays()));
                     if (Environment.GetEnvironmentVariable("MICA_PROBE_DIR") is { Length: > 0 } probe)
                         await ColorWorkflow.Desktop(probe);
                     if (Environment.GetEnvironmentVariable("MICA_NATIVE_SHOTS") is { Length: > 0 } directory)

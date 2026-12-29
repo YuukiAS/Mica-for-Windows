@@ -46,6 +46,7 @@
     <ScrollViewer x:Name="Viewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="Body" VerticalAlignment="Top">
         <ContentControl x:Name="EditorHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
+        <ContentControl x:Name="AudioHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
         <StackPanel x:Name="Home">
         <Grid Margin="23,0" Height="81">
           <TextBlock Text="屏幕亮度" FontSize="20.55" Foreground="#172435" FontWeight="Medium"
@@ -112,6 +113,7 @@
             </Path>
           </Canvas>
           <TextBlock x:Name="ModeLabel" Text="显示调节" Foreground="#526175" Margin="31,0,0,0" VerticalAlignment="Center"/>
+          <Button x:Name="Headsets" Style="{StaticResource PanelAction}" HorizontalAlignment="Center" Content="耳机回连"/>
           <Button x:Name="Presets" Style="{StaticResource PanelAction}" HorizontalAlignment="Right"
                   AutomationProperties.Name="查看预设">
             <StackPanel Orientation="Horizontal">

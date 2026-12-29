@@ -22,7 +22,7 @@ public partial class Panel : UserControl
 
     private void OpenEditor(Display? screen, bool dim = false, bool check = false)
     {
-        if (running || Editor is not { Busy: false } || Devices.Length == 0 ||
+        if (AudioHost.Visibility == Visibility.Visible || running || Editor is not { Busy: false } || Devices.Length == 0 ||
             Devices.DistinctBy(d => d.Id).Count() != Devices.Length)
         {
             Feedback.Text = "请等屏幕识别完成后重试";
@@ -66,7 +66,32 @@ public partial class Panel : UserControl
         feedbackTimer.Start();
     }
 
-    internal void Dismiss() => Editor?.Dismiss();
+    internal HeadsetView AttachAudio(Mica.Audio.Reconnect controller, Mica.Audio.Preference preference)
+    {
+        var view = new HeadsetView(controller, preference, CloseAudio);
+        AudioHost.Content = view;
+        Headsets.Click += async (_, _) =>
+        {
+            Home.Visibility = Visibility.Collapsed;
+            AudioHost.Visibility = Visibility.Visible;
+            Viewport.ScrollToTop();
+            await view.OpenAsync();
+        };
+        return view;
+    }
+
+    private void CloseAudio()
+    {
+        AudioHost.Visibility = Visibility.Collapsed;
+        Home.Visibility = Visibility.Visible;
+        Viewport.ScrollToTop();
+    }
+
+    internal void Dismiss()
+    {
+        if (AudioHost.Visibility == Visibility.Visible) CloseAudio();
+        Editor?.Dismiss();
+    }
 
     internal bool StopColors()
     {

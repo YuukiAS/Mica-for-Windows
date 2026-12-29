@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using H.NotifyIcon;
 using Microsoft.Win32;
 using Mica.Displays;
+using Mica.Audio;
 
 namespace Mica.Brightness;
 
@@ -18,6 +19,7 @@ public partial class App : Application
     private EventWaitHandle? activate;
     private RegisteredWaitHandle? listener;
     private Panel? panel;
+    private AudioMonitor? audio;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -113,6 +115,11 @@ public partial class App : Application
     private Window CreateWindow()
     {
         panel = new Panel(new WindowsDisplays());
+        var controller = new Reconnect(new WindowsHeadsets(), () => TimeSpan.FromMilliseconds(Environment.TickCount64));
+        var preference = new Preference(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "YuukiAS.Mica", "headset.txt"));
+        panel.AttachAudio(controller, preference);
+        audio = new AudioMonitor(controller, preference);
         var window = new Window
         {
             Title = "Mica 屏幕亮度",
@@ -162,6 +169,7 @@ public partial class App : Application
             SystemEvents.PowerModeChanged -= OnPowerChange;
             tray.Dispose();
         }
+        audio?.Dispose();
         panel?.StopColors();
         listener?.Unregister(null);
         activate?.Dispose();

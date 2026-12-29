@@ -42,3 +42,12 @@ $mica = "$env:LOCALAPPDATA\YuukiAS.Mica\current\Mica.App.exe"
 默认测试用假设备检查身份、数值、联动和 WPF 控件。实屏读数检查需要从开始菜单启动已安装版，再在当前 PowerShell 进程设置 `$env:MICA_NATIVE_SHOTS` 为已有的空输出目录，运行上面的测试命令。测试会额外用正式后端在隐藏 WPF 面板读取本机设备，记录面板控件画面和系统托盘图标边界。测试完成后用 `Remove-Item Env:MICA_NATIVE_SHOTS` 取消该次会话的选项。
 
 实屏检查没有写入路径调用，不涉及其他桌面内容。对照显示器菜单、拖动背光、热插拔和真实注销登录仍需在实机上逐项核验。
+
+## 耳机回连
+
+从托盘面板点击「耳机回连」。只有一个已配对耳机时直接显示该设备，多个时点设备名选择。点「仅连接本次」不会保存设备或启动定时器。音频可用后可启用自动回连。应用将所选设备的容器标识保存到 `%LOCALAPPDATA%\YuukiAS.Mica\headset.txt`。关闭时清空设置并取消待发操作，已经交给驱动的请求无法撤销。暂停时点左上角返回可关闭自动回连。
+
+- 按 Windows 已配对经典蓝牙设备和音频渲染端点的容器标识匹配。只对唯一匹配的耳机发送 [KSPROPERTY_ONESHOT_RECONNECT](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect)。驱动受理后继续检查音频端点。当前输出另查系统默认多媒体端点。「切回扬声器」打开 Windows 声音设置，最终选择由用户完成。
+- 已启用时，启动、解锁和唤醒会重新检查。锁屏、睡眠或闲置 5 分钟后暂停。手动断开以及原因不明的已连接到离线变化均在本次进程中暂停 15 分钟，可提前恢复。重试退避为 10、30、90、300 秒，上限 300 秒。时间沿用原型候选值，等待实机校准。
+- Windows 后端无法直接读取另一台设备占用情况。只在本机已占有经典蓝牙链路时尝试补连音频。占用未知或已满时不发起连接。此时仍可用 Windows 原有蓝牙设置手动操作。应用不配对、不删除配对、不安装驱动。
+- 运行 `dotnet test src/Mica.slnx -c Release -m:1 --disable-build-servers` 验证。设置 `MICA_HEADSET_SHOTS` 为已有空目录并在登录桌面运行同一测试可导出五幅模拟设备面板，见[成对图](../docs/design/PAIRS_HEADSET_20261229.md)。
