@@ -21,6 +21,7 @@ public partial class App : Application
     private Panel? panel;
     private AudioMonitor? audio;
     private TransferTray? transfer;
+    private readonly GeminiTray gemini = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -90,14 +91,14 @@ public partial class App : Application
             }
         });
         tray = CreateTray(click, () => (transfer ??= new TransferTray(Environment.MachineName)).Open(),
-            () => Keyboard.Modifiers);
+            () => Keyboard.Modifiers, gemini.Open);
         listener = ThreadPool.RegisterWaitForSingleObject(activate,
             (_, _) => Dispatcher.InvokeAsync(ShowPanel), null, Timeout.Infinite, false);
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
         SystemEvents.PowerModeChanged += OnPowerChange;
     }
 
-    internal static TaskbarIcon CreateTray(ICommand panelCommand, Action openTransfer, Func<ModifierKeys> modifiers)
+    internal static TaskbarIcon CreateTray(ICommand panelCommand, Action openTransfer, Func<ModifierKeys> modifiers, Action? openGemini = null)
     {
         var click = new TrayCommand(() =>
         {
@@ -109,7 +110,11 @@ public partial class App : Application
             ToolTipText = "Mica 屏幕亮度　Shift + 单击打开局域网互传",
             IconSource = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Mica.ico"))),
             NoLeftClickDelay = true,
-            LeftClickCommand = click,
+            LeftClickCommand = new TrayCommand(() =>
+            {
+                if (modifiers() == ModifierKeys.Control && openGemini != null) openGemini();
+                else click.Execute(null);
+            }),
             RightClickCommand = click
         };
         icon.ForceCreate(enablesEfficiencyMode: false);

@@ -1,0 +1,47 @@
+using System.Windows;
+using Mica.Brightness.Gemini;
+
+namespace Mica.Brightness;
+
+internal sealed class GeminiTray
+{
+    GeminiWindow? window;
+    ReadingSession? session;
+    bool reading;
+
+    static Task<Capture?> Read() => Task.Run(NativeSelection.Current).WaitAsync(TimeSpan.FromSeconds(8));
+
+    internal async void Open()
+    {
+        if (reading || window?.Busy == true) return;
+        reading = true;
+        try
+        {
+            var capture = await Read();
+            if (capture == null)
+            {
+                window?.Close();
+                MessageBox.Show("无法核对原文", "导出当前会话", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            session ??= new(capture.Chat);
+            session.Update(capture.Chat);
+            if (capture.Selected != null) session.Add(capture.Selected);
+            if (window == null)
+            {
+                window = new GeminiWindow(session, Read);
+                window.Closed += (_, _) => { window = null; session = null; };
+                window.Show();
+            }
+            else window.Home();
+            window.Activate();
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("Gemini read: {0} ({1})", error.GetType().Name, error.HResult);
+            window?.Close();
+            MessageBox.Show("无法核对原文", "导出当前会话", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { reading = false; }
+    }
+}

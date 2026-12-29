@@ -89,6 +89,7 @@ public class PanelTests
                     await VerifyConcurrentChanges();
                     await ColorWorkflow.Exercise();
                     await TransferWorkflow.Exercise();
+                    await GeminiTests.Desktop();
                     if (Environment.GetEnvironmentVariable("MICA_TRANSFER_TRAY") == "1")
                     {
                         await using var target = new TransferTray("Test", Mica.Transfer.Identity.Temporary());
