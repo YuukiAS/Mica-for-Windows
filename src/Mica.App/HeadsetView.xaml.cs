@@ -18,6 +18,7 @@ public partial class HeadsetView : UserControl
         public Thickness Divider => new(0, 0, 0, Last ? 0 : 1);
     }
 
+    private const string MultipointWarning = "双设备满载时可能断开其他已连接设备。";
     private const string Bluetooth = "M5.5,5.5 L15,15 10.5,19.5 10.5,1.5 15,6 5.5,15.5";
     private const string Check = "M3,10 L8,15 18,5";
     private const string Volume = "M2,7 H6 L10,3 V17 L6,13 H2 Z M14,7 Q19,10 14,13 M16,3 Q24,10 16,17";
@@ -193,10 +194,10 @@ public partial class HeadsetView : UserControl
         AutomationProperties.SetName(Toggle, ToggleLabel.Text);
         Note.Text = saveFailed ? "未能保存自动回连设置" :
             controller.ReadFailed ? "无法读取耳机，请重新打开面板。" :
-            checking ? "先在其他设备上断开一个连接，再检查。" :
+            checking ? MultipointWarning + "请先腾出一个位置，再检查。" :
             connected ? "" : paused ? "暂停期间不自动尝试。可以主动恢复，系统配对保持不变。" :
             attempted && !busy ? "未连接，请在 Windows 蓝牙设置中检查连接。" :
-            "耳机可接入时再连接。不会主动断开手机。";
+            MultipointWarning;
         Primary.Content = checking ? "重新检查" : connected ? "切回扬声器" : paused ? "恢复回连" : "仅连接本次";
         Secondary.Content = checking ? "返回" : connected ? "手动断开" : paused ? "检查占用" : "取消";
         Primary.ToolTip = connected ? "在 Windows 声音设置中选择扬声器" : null;

@@ -255,6 +255,53 @@ public class ColdAttachTests
         Assert.Equal(linked ? 0 : 1, probes);
     }
     [Fact]
+    public void MultipointInstructionsWarnAboutDisconnectionWithoutPredictingOrder()
+    {
+        using var stream = typeof(ColdAttachTests).Assembly.GetManifestResourceStream("Mica.Readme")!;
+        using var reader = new System.IO.StreamReader(stream);
+        var instructions = reader.ReadToEnd().Split("## 耳机回连")[1];
+        const string warning = "双设备满载时可能断开其他已连接设备。";
+        Assert.Contains(warning, instructions.Split("**只尝试一次**")[0]);
+        Assert.Contains(warning, Assert.Single(instructions.Split('\n'),
+            line => line.Contains("AllowColdAttachWhenOccupancyUnknown")));
+        Assert.DoesNotMatch("最早|最先|先连入|不会主动断开手机", instructions);
+    }
+
+    [Theory]
+    [InlineData(Capacity.Full, false, AttachResult.SlotsFull)]
+    [InlineData(Capacity.Full, true, AttachResult.PhoneBusy)]
+    [InlineData(Capacity.Unknown, true, AttachResult.PairedOffline)]
+    public async Task ExplicitConsentStillRejectsOccupiedTargets(Capacity slots, bool phone, AttachResult expected)
+    {
+        target = target with { Capacity = slots, PhoneKnown = phone };
+        using var policy = Policy();
+        await policy.ColdOnceAsync(target.Id);
+        Assert.Equal(expected, policy.Result);
+        policy.SetAutomatic(target.Id, true);
+        await policy.TickAsync();
+        Assert.Equal(expected, policy.Result);
+        Assert.Equal(expected, await Backend().RequestAsync(target.Id, Command.ColdConnect, default));
+        Assert.Equal((0, 0), (probes, requests));
+    }
+
+    [Fact]
+    public async Task AutomaticColdAttachStopsIfSlotsFillDuringDiscovery()
+    {
+        target = target with { Capacity = Capacity.Unknown };
+        using var policy = Policy();
+        policy.SetAutomatic(target.Id, true);
+        discover = _ =>
+        {
+            target = target with { Capacity = Capacity.Full };
+            return Task.FromResult(AttachResult.Accepted);
+        };
+        await policy.TickAsync();
+        Assert.Equal(AttachResult.SlotsFull, policy.Result);
+        Assert.Equal((1, 0), (probes, requests));
+        Assert.Equal(TimeSpan.FromSeconds(10), policy.RetryAfter(target.Id));
+    }
+
+    [Fact]
     public async Task UnknownDefaultsToNoAutomaticDiscovery()
     {
         target = target with { Capacity = Capacity.Unknown };

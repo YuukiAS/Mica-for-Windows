@@ -5,6 +5,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../README.md" LogicalName="Mica.Readme" />
     <ProjectReference Include="../Mica.App/Mica.App.csproj" />
     <ProjectReference Include="../Mica.Displays/Mica.Displays.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

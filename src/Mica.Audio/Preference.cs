@@ -2,6 +2,9 @@ using System.Text.Json;
 
 namespace Mica.Audio;
 
+/// <param name="Id">所选自动回连耳机的容器标识。</param>
+/// <param name="AllowColdAttachWhenOccupancyUnknown">默认关闭。仅允许所选耳机在占用未知时尝试冷连。
+/// 双设备满载时可能断开其他已连接设备。已知满载时仍拒绝连接。</param>
 public readonly record struct HeadsetSettings(Guid? Id, bool AllowColdAttachWhenOccupancyUnknown = false);
 
 // Keep the permission and the selected device in a single atomic record.

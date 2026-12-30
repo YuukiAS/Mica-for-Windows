@@ -64,6 +64,8 @@ internal static class HeadsetWorkflow
             if (directory != null) host.Show();
             await Click(panel.Headsets);
             Assert.Equal("仅连接本次", view.Primary.Content);
+            const string warning = "双设备满载时可能断开其他已连接设备。";
+            Assert.Equal(warning, view.Note.Text);
             await Capture("011");
             await Click(view.Primary);
             Assert.Equal("启用自动回连", view.ToggleLabel.Text);
@@ -80,11 +82,13 @@ internal static class HeadsetWorkflow
             await Capture("013");
             await Click(view.Secondary);
             Assert.Equal("双设备占用", view.Heading.Text);
+            Assert.StartsWith(warning, view.Note.Text);
             await Capture("014");
             await Click(view.Primary);
             rig.Device = rig.Device with { Capacity = Capacity.Full };
             await Click(view.Primary);
             Assert.Equal("连接位置已满", view.Title.Text);
+            Assert.Equal(warning + "请先腾出一个位置，再检查。", view.Note.Text);
             Assert.Equal(2, rig.Sent.Count);
             await Click(view.Secondary);
             rig.Device = rig.Device with { Capacity = Capacity.Available };
@@ -122,6 +126,7 @@ internal static class HeadsetWorkflow
             rig.Accept = false;
             await Click(panel.Headsets);
             Assert.True(HeadsetView.ColdOnce.CanExecute(null, view.Primary));
+            Assert.Equal(warning, view.Note.Text);
             HeadsetView.ColdOnce.Execute(null, view.Primary);
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Assert.Equal((rig.Id, Command.ColdConnect), rig.Sent.Last());
