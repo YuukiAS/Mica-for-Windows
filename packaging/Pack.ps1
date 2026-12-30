@@ -34,7 +34,7 @@ if (!(Test-Path -LiteralPath (Join-Path $publish 'coreclr.dll')) -or
 $assembly = Get-Item -LiteralPath (Join-Path $publish "$main.dll")
 $version = $assembly.VersionInfo.ProductVersion.Split('+')[0]
 if ($assembly.VersionInfo.ProductName -ne $title -or
-    ($Channel -eq 'rc' -and $version -ne '0.2.0-rc.1') -or
+    ($Channel -eq 'rc' -and $version -ne '0.2.0-rc.2') -or
     !(Test-Path -LiteralPath (Join-Path $publish "$main.exe"))) {
     throw "Unexpected $Channel publish identity in $publish."
 }

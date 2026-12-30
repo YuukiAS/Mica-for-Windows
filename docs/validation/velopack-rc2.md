@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | [主面板](../design/pairs/installed-rc2/main.png) | [MW-004](../design/pairs/MW-004-figma.png) | 一台外屏，亮度 68%。画框为双屏。 |
 | [调色预设](../design/pairs/installed-rc2/presets.png) | [MW-008](../design/pairs/MW-008-figma.png) | 单屏保存方案，6450 K。画框为双屏。 |
-| [蓝牙](../design/pairs/installed-rc2/bluetooth.png) | [MW-011](../design/pairs/MW-011-figma.png) | 已配对，自动回连关闭。保留原有按钮和布局。 |
+| [蓝牙](https://github.com/YuukiAS/Mica-for-Windows/blob/3c991348fe986239592b1df85374b240b1b87ff3/docs/design/pairs/installed-rc2/bluetooth.png) | [MW-011](../design/pairs/MW-011-figma.png) | 已配对，自动回连关闭。保留原有按钮和布局。 |
 | [LocalSend](../design/pairs/installed-rc2/localsend.png) | [MT-06](../design/pairs/MT-06-figma.png) | 接收关闭，单独显示接收端，设备码来自临时身份。 |
 | [Gemini 导出](../design/pairs/installed-rc2/gemini.png) | [MW-015](../design/pairs/MW-015-figma.png) | 一轮合成对话，无选区，查看选区不可用。未读取个人会话。 |
 
