@@ -13,7 +13,7 @@
     <AssemblyName>Mica.RC</AssemblyName>
     <RootNamespace>Mica.App</RootNamespace>
     <Product>Mica for Windows RC</Product>
-    <Version>0.2.0-rc.1</Version>
+    <Version>0.2.0-rc.2</Version>
     <DefineConstants>$(DefineConstants);MICA_RC</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MicaSmoke)' == 'true'">

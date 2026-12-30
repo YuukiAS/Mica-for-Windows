@@ -1,5 +1,11 @@
 ## CUHK Workstation
 
+### 2026-12-31 Windows RC 原地升级与卸载
+
+- 在同一目录用 Velopack 将 `0.2.0-rc.1` 升至 `0.2.0-rc.2`。两组隔离实装均继承 6450 K 预设和各自的自启状态，新进程接管后均已干净卸载。两次 `--waitPid` 都报告拒绝访问，旧进程自行退出。详见[实装记录与限制](docs/validation/velopack-rc-upgrade.md)。
+- [卸载回调](src/Mica.App/Installer.cs)遇到注册表读写或格式异常时记录结构化警告并继续。Release 通过 113/113，含 Sony 冷连 39/39、自启与卸载 12/12。日常版 `0.1.1` 进程、安装目录元数据、自启和卸载登记前后一致。
+- [新版浅色蓝牙截图](docs/design/pairs/installed-rc2/bluetooth.png)显示双设备满载风险提示。实装使用私有测试键和模拟设备，未测试重新登录或真实耳机。未发布安装包。
+
 ### 2026-12-30 开启自启后直接卸载 RC2
 
 - 基于 [PR #16](https://github.com/YuukiAS/Mica-for-Windows/pull/16) 的 `be04aff0`。[四次实装对照与本地包信息](docs/validation/velopack-rc2-uninstall.md)。在登录会话 1 保持 RC 自启开启和托盘进程运行，直接卸载 `YuukiAS.Mica.RC`。Run 值、进程、安装目录、快捷方式及卸载登记均已清除。
