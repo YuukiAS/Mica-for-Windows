@@ -1,0 +1,200 @@
+<UserControl x:Class="Mica.Brightness.ColorEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Height="538">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Tracks.xaml"/>
+        <ResourceDictionary Source="TrayStyles.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <Style TargetType="Slider">
+        <Setter Property="Template" Value="{StaticResource BrightnessTrack}"/>
+        <Setter Property="Foreground" Value="#075FC6"/>
+        <Setter Property="Minimum" Value="-30"/>
+        <Setter Property="Maximum" Value="30"/>
+        <Setter Property="LargeChange" Value="5"/>
+        <Setter Property="IsMoveToPointEnabled" Value="True"/>
+        <Setter Property="IsSnapToTickEnabled" Value="True"/>
+        <Setter Property="TickFrequency" Value="1"/>
+      </Style>
+      <Style TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      </Style>
+      <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="#526175"/>
+        <Setter Property="FontSize" Value="13.3"/>
+      </Style>
+      <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Grid Background="{TemplateBinding Background}">
+                <ContentPresenter VerticalAlignment="Center" Margin="0,0,18,0"/>
+                <Path HorizontalAlignment="Right" Style="{DynamicResource Chevron}"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#10075FC6"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#20075FC6"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="75"/><RowDefinition/><RowDefinition Height="86"/></Grid.RowDefinitions>
+    <Grid Margin="23,0">
+      <Button x:Name="Back" Width="36" HorizontalAlignment="Left" AutomationProperties.Name="返回" Click="GoBack">
+        <Path Stroke="#172435" StrokeThickness="1.45" Data="M13,6 H1 M7,0 L1,6 L7,12"/>
+      </Button>
+      <TextBlock x:Name="Heading" Margin="48,0,84,0" FontSize="19" FontWeight="Medium"/>
+      <Button x:Name="State" Opacity="1" HorizontalAlignment="Right"/>
+    </Grid>
+    <Grid Grid.Row="1" Margin="23,0">
+      <StackPanel x:Name="Basic">
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <ContentControl x:Name="BasicDevice" Height="54" HorizontalContentAlignment="Stretch"/>
+            <Border Height="1" Background="#DADDE0"/>
+            <Grid Height="45">
+              <TextBlock x:Name="LightLabel" Text="硬件亮度" FontSize="15"/>
+              <TextBlock x:Name="Method" Style="{StaticResource Muted}" Margin="68,0,72,0"/>
+              <TextBlock x:Name="Light" HorizontalAlignment="Right" FontSize="15"/>
+              <Slider x:Name="Dim" Visibility="Collapsed" Minimum="60" Maximum="100" Margin="80,0,60,0" AutomationProperties.Name="软件调暗"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+          <StackPanel>
+            <Grid Height="68">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="软件色温" FontSize="15"/>
+                <TextBlock Style="{StaticResource Muted}" Text="不改变硬件背光" Margin="0,3,0,0"/>
+              </StackPanel>
+              <TextBlock x:Name="Kelvin" HorizontalAlignment="Right" FontSize="15" Margin="0,0,5,0"/>
+            </Grid>
+            <Slider x:Name="Warmth" Height="38" AutomationProperties.Name="软件色温" Minimum="3000" Maximum="7500" LargeChange="500" SmallChange="50" TickFrequency="50"/>
+            <Button x:Name="AdvancedLink" Style="{StaticResource Link}" Content="RGB 与 Gamma"/>
+          </StackPanel>
+        </Border>
+        <Button x:Name="Plans" Content="双屏方案" Style="{StaticResource Link}"/>
+        <Button x:Name="LockLink" Style="{StaticResource Link}"/>
+      </StackPanel>
+      <Border x:Name="Advanced" Style="{StaticResource Card}" VerticalAlignment="Top" Height="359" Margin="0,6,0,0">
+        <StackPanel>
+          <Grid Height="70">
+            <ContentControl x:Name="AdvancedDevice" HorizontalContentAlignment="Stretch" Margin="0,0,94,0"/>
+            <TextBlock x:Name="Backlight" Style="{StaticResource Muted}" HorizontalAlignment="Right"/>
+          </Grid>
+          <Border Height="1" Background="#DADDE0"/>
+          <Grid Height="37">
+            <Button x:Name="ChannelMode" HorizontalAlignment="Left" Content="RGB" ToolTip="切换 RGB 亮度与对比度"/>
+            <Button x:Name="Preview" HorizontalAlignment="Center" Content="预览"/>
+            <Button x:Name="PlanLink" HorizontalAlignment="Right" Content="方案" Padding="5,0"/>
+          </Grid>
+          <Grid Height="47">
+            <TextBlock x:Name="TemperatureLabel" Text="色温"/>
+            <Slider x:Name="Temperature" Margin="70,0,70,0" AutomationProperties.LabeledBy="{Binding ElementName=TemperatureLabel}" Minimum="3000" Maximum="7500" TickFrequency="50" SmallChange="50" LargeChange="500"/>
+            <Border x:Name="TemperatureMark" Width="60" Height="24" HorizontalAlignment="Right" BorderBrush="#075FC6">
+              <TextBlock x:Name="TemperatureValue" TextAlignment="Right" Margin="0,0,4,0"/>
+            </Border>
+          </Grid>
+          <Border Height="1" Background="#DADDE0"/>
+          <Grid Height="47">
+            <TextBlock x:Name="RedLabel" Text="红"/>
+            <Slider x:Name="Red" Margin="70,0,70,0" AutomationProperties.LabeledBy="{Binding ElementName=RedLabel}" />
+            <Border x:Name="RedMark" Width="60" Height="24" HorizontalAlignment="Right" BorderBrush="#075FC6">
+              <TextBlock x:Name="RedValue" TextAlignment="Right" Margin="0,0,4,0"/>
+            </Border>
+          </Grid>
+          <Grid Height="47">
+            <TextBlock x:Name="GreenLabel" Text="绿"/>
+            <Slider x:Name="Green" Margin="70,0,70,0" AutomationProperties.LabeledBy="{Binding ElementName=GreenLabel}" />
+            <Border x:Name="GreenMark" Width="60" Height="24" HorizontalAlignment="Right" BorderBrush="#075FC6">
+              <TextBlock x:Name="GreenValue" TextAlignment="Right" Margin="0,0,4,0"/>
+            </Border>
+          </Grid>
+          <Grid Height="47">
+            <TextBlock x:Name="BlueLabel" Text="蓝"/>
+            <Slider x:Name="Blue" Margin="70,0,70,0" AutomationProperties.LabeledBy="{Binding ElementName=BlueLabel}" />
+            <Border x:Name="BlueMark" Width="60" Height="24" HorizontalAlignment="Right" BorderBrush="#075FC6">
+              <TextBlock x:Name="BlueValue" TextAlignment="Right" Margin="0,0,4,0"/>
+            </Border>
+          </Grid>
+          <Border Height="1" Background="#DADDE0"/>
+          <Grid Height="54">
+            <TextBlock x:Name="GammaLabel" Text="Gamma"/>
+            <Slider x:Name="Gamma" Margin="70,0,70,0" AutomationProperties.LabeledBy="{Binding ElementName=GammaLabel}" Minimum="70" Maximum="130"/>
+            <Border x:Name="GammaMark" Width="60" Height="24" HorizontalAlignment="Right" BorderBrush="#075FC6">
+              <TextBlock x:Name="GammaValue" TextAlignment="Right" Margin="0,0,4,0"/>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </Border>
+      <StackPanel x:Name="Summary">
+        <StackPanel x:Name="Naming" Height="84">
+          <TextBlock Text="方案名称" FontSize="15" Height="28"/>
+          <ComboBox x:Name="Names" Height="42" IsEditable="True" IsTextSearchEnabled="False" Margin="0,1,0,0"
+                    Background="#FCFCFC" Foreground="#172435" FontWeight="Medium" AutomationProperties.Name="方案名称">
+            <ComboBox.Template>
+              <ControlTemplate TargetType="ComboBox">
+                <Grid>
+                  <Border x:Name="Field" Background="{TemplateBinding Background}" BorderBrush="#758295" BorderThickness="1" CornerRadius="5">
+                    <TextBox x:Name="PART_EditableTextBox" Style="{x:Null}" BorderThickness="0" Background="Transparent"
+                             VerticalContentAlignment="Center" Padding="4,0" MaxLength="48" Foreground="#172435"
+                             AutomationProperties.Name="方案名称"/>
+                  </Border>
+                  <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
+                         Placement="Bottom" Focusable="False">
+                    <Border MinWidth="{Binding ActualWidth, ElementName=Field}" Background="#FCFCFC" BorderBrush="#758295"
+                            BorderThickness="1" CornerRadius="5" Padding="4">
+                      <ScrollViewer MaxHeight="180"><ItemsPresenter/></ScrollViewer>
+                    </Border>
+                  </Popup>
+                </Grid>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter TargetName="Field" Property="BorderBrush" Value="#075FC6"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ComboBox.Template>
+          </ComboBox>
+        </StackPanel>
+        <Grid x:Name="Banner" Height="77">
+          <Path x:Name="Icon" Width="29" Height="30" HorizontalAlignment="Left" StrokeThickness="2" StrokeLineJoin="Round"/>
+          <StackPanel VerticalAlignment="Center" Margin="46,0,0,4">
+            <TextBlock x:Name="Headline" FontSize="18" FontWeight="Medium"/>
+            <TextBlock x:Name="Subhead" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+          </StackPanel>
+        </Grid>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <ScrollViewer x:Name="DeviceList" MaxHeight="138" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="Items"/>
+            </ScrollViewer>
+            <Border x:Name="Separator" Height="1" Background="#DADDE0"/>
+            <Grid x:Name="Detail" Height="69">
+              <StackPanel VerticalAlignment="Center" Margin="0,0,66,0">
+                <TextBlock x:Name="DetailLabel" FontSize="15"/>
+                <TextBlock x:Name="DetailText" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
+              </StackPanel>
+              <Button x:Name="LockToggle" Foreground="#172435" HorizontalAlignment="Right"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="Note" FontSize="14" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="1,13,0,0" LineHeight="22"/>
+      </StackPanel>
+    </Grid>
+    <Border Grid.Row="2" Background="#E0EAF4" BorderBrush="#DADDE0" BorderThickness="0,1,0,0" CornerRadius="0,0,11,11">
+      <Grid Margin="23,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Button x:Name="Cancel" Style="{StaticResource Action}" HorizontalAlignment="Right" Margin="0,0,11,0"/>
+        <Button x:Name="Confirm" Grid.Column="1" Style="{StaticResource Action}" Background="#075FC6" Foreground="White" BorderBrush="#075FC6"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

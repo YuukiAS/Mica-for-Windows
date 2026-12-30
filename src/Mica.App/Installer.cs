@@ -8,12 +8,14 @@ internal static class Installer
     private static int Main()
     {
         // Install and uninstall hooks must exit before WPF and the single-instance check.
-        VelopackApp.Build()
-            .OnBeforeUninstallFastCallback(_ => StartupEntry.Disable())
-            .Run();
+        Configure(StartupEntry.Disable).Run();
 
         var app = new App();
         app.InitializeComponent();
         return app.Run();
     }
+
+    // Updates replace files under current, so the existing Run command stays valid.
+    internal static VelopackApp Configure(Action disableStartup) =>
+        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => disableStartup());
 }

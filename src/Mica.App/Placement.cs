@@ -10,8 +10,8 @@ namespace Mica.Brightness;
 
 public static class Placement
 {
-    public const int Width = 368;
-    public const int Height = 362;
+    public const int Width = 380;
+    public const int Height = 540;
 
     // The native frame occupies space outside the XAML content. Its thickness is measured
     // in logical units on the current monitor, then scaled with the panel for the target.
@@ -57,10 +57,11 @@ public static class Placement
 
     public static double WindowScale(nint hwnd) => ScaleFor(PInvoke.GetDpiForWindow(new HWND(hwnd)));
 
-    public static void Move(nint hwnd, SizeF frame = default)
+    public static void Move(nint hwnd, Rectangle bounds, double contentHeight)
     {
-        var r = AtPointer(frame);
-        if (!PInvoke.SetWindowPos(new HWND(hwnd), default, r.X, r.Y, r.Width, r.Height,
+        // Keep the tray edge fixed when the asynchronous display list changes.
+        int height = Math.Clamp((int)Math.Ceiling(contentHeight * WindowScale(hwnd)), 1, bounds.Height);
+        if (!PInvoke.SetWindowPos(new HWND(hwnd), default, bounds.X, bounds.Bottom - height, bounds.Width, height,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER))
             throw new System.ComponentModel.Win32Exception();
     }

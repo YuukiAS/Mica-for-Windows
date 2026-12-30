@@ -1,0 +1,77 @@
+<UserControl x:Class="Mica.Brightness.HeadsetView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Height="538">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="TrayStyles.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <Style TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="75"/><RowDefinition/><RowDefinition Height="86"/></Grid.RowDefinitions>
+    <Grid Margin="23,0">
+      <Button x:Name="Back" Width="36" HorizontalAlignment="Left" AutomationProperties.Name="返回">
+        <Path Stroke="#172435" StrokeThickness="1.45" Data="M13,6 H1 M7,0 L1,6 L7,12"/>
+      </Button>
+      <TextBlock x:Name="Heading" Margin="48,0,0,0" FontSize="19" FontWeight="SemiBold"/>
+    </Grid>
+    <StackPanel Grid.Row="1" Margin="23,0">
+      <Grid Height="77">
+        <Path x:Name="Glyph" HorizontalAlignment="Left" Width="32" Height="32" Margin="0,0,0,4"
+              StrokeThickness="2.2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <StackPanel Margin="46,0,0,4" VerticalAlignment="Center">
+          <Button x:Name="Choice" Height="26" HorizontalContentAlignment="Stretch" Click="Choose">
+            <Grid>
+              <TextBlock x:Name="Title" Margin="0,0,22,0" FontSize="17.6" FontWeight="Normal"/>
+              <Path x:Name="More" HorizontalAlignment="Right" Style="{DynamicResource Chevron}"/>
+            </Grid>
+          </Button>
+          <TextBlock x:Name="Subtitle" Foreground="#526175" FontSize="13.2" Margin="0,2,0,0"/>
+        </StackPanel>
+      </Grid>
+      <Border Style="{StaticResource Card}">
+        <ItemsControl x:Name="Rows" Style="{x:Null}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Height="{Binding Height}" BorderBrush="#DADDE0" BorderThickness="{Binding Divider}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Path Width="{Binding IconWidth}" Height="21" Stroke="#526175" StrokeThickness="1.45"
+                        StrokeLineJoin="Round" Data="{Binding Icon}"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" FontSize="15"/>
+                    <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Detail}" Visibility="{Binding DetailVisible}"
+                               Margin="0,4,0,0" Foreground="#526175" FontSize="13.2"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" Text="{Binding Value}" FontWeight="SemiBold"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <Button x:Name="Toggle" HorizontalContentAlignment="Stretch" Click="ChangeAutomatic">
+        <Grid>
+          <TextBlock x:Name="ToggleLabel"/>
+          <Path HorizontalAlignment="Right" Style="{DynamicResource Chevron}"/>
+        </Grid>
+      </Button>
+      <TextBlock x:Name="Note" Margin="1,15,0,0" TextWrapping="Wrap" LineHeight="22"
+                 Foreground="#526175" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+    <Border Grid.Row="2" Background="#E0EAF4" BorderBrush="#DADDE0" BorderThickness="0,1,0,0" CornerRadius="0,0,11,11">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="23,0">
+        <Button x:Name="Secondary" Style="{StaticResource Action}" Padding="13.2,0" Margin="0,0,11,0" Click="Alternate"/>
+        <Button x:Name="Primary" Style="{StaticResource Action}" Padding="13.2,0" Background="#075FC6" Foreground="White"
+                BorderBrush="#075FC6" Click="Proceed"/>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

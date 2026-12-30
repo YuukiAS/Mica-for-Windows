@@ -62,6 +62,9 @@ public sealed partial class WindowsDisplays : IDisplayBackend
                 outputs.Count(o => o.Path == path) > 1)
                 error = "无法唯一识别设备";
             var display = new Display(ids[i], Name(path, edid.FirstOrDefault()), builtIn, null, error);
+            MonitorInfo geometry = new() { Size = System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>() };
+            if (GetMonitorInfoW(output.Handle, ref geometry))
+                display = display with { Left = geometry.Left, Primary = (geometry.Flags & 1) != 0 };
             yield return new Target(display, output, brightness.FirstOrDefault());
         }
     }

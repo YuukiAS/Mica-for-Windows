@@ -13,6 +13,32 @@ namespace Mica.Displays.Tests;
 // Read-only: never sends input, invokes setters or captures the desktop.
 internal static class NativeProbe
 {
+    // Opt-in WPF simulator for the two-device layout. No hardware reads or writes.
+    public static async Task CaptureFixtureAsync(Panel panel, string directory)
+    {
+        var window = new Window
+        {
+            Style = null, Content = panel, Width = Placement.Width, Height = Placement.Height,
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false
+        };
+        try
+        {
+            window.Show();
+            await Task.Delay(400);
+            Assert.Equal(Placement.Width, panel.ActualWidth);
+            Assert.Equal(Placement.Height, panel.ActualHeight);
+            Assert.Equal(0, panel.Viewport.ScrollableHeight);
+            var image = new RenderTargetBitmap(Placement.Width, Placement.Height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(panel);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(image));
+            using var stream = File.Create(Path.Combine(directory, "MW-004-impl.png"));
+            png.Save(stream);
+        }
+        finally { window.Close(); }
+    }
+
     public static async Task CaptureAsync(string directory)
     {
         var panel = new Panel(new WindowsDisplays());
@@ -35,7 +61,7 @@ internal static class NativeProbe
             if (!row.Level.IsEnabled)
                 Assert.False(string.IsNullOrWhiteSpace(row.Device.Error));
         }
-        report.Add($"linked={panel.Link.IsChecked}, link enabled={panel.Link.IsEnabled}, preset enabled={panel.Reset.IsEnabled}");
+        report.Add($"linked={panel.Link.IsChecked}, link enabled={panel.Link.IsEnabled}, feedback={panel.Feedback.Text}");
         var bitmap = new RenderTargetBitmap(Placement.Width * 2, Placement.Height * 2, 192, 192, PixelFormats.Pbgra32);
         bitmap.Render(panel);
         var png = new PngBitmapEncoder();
